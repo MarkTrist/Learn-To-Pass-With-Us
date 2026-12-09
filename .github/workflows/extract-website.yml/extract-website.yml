@@ -1,0 +1,29 @@
+name: Extract website zip
+
+on:
+  push:
+    paths:
+      - 'learn-to-pass-with-us-code.zip'
+      - '.github/workflows/extract-website.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Extract zip and replace repo contents
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          rm -rf .github
+          find . -maxdepth 1 ! -name '.git' ! -name 'learn-to-pass-with-us-code.zip' ! -name '.' -exec rm -rf {} ++
+          unzip -o learn-to-pass-with-us-code.zip
+          rm -f learn-to-pass-with-us-code.zip
+          git add -A
+          git commit -m "Add live Stripe Checkout and Auth.js Google sign-in" || echo "nothing to commit"
+          git push
