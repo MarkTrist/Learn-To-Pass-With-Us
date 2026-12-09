@@ -2,10 +2,21 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { signIn } from "next-auth/react";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
+
+  async function googleSignIn() {
+    setMessage("");
+    const cfg = await fetch("/api/auth/config").then((r) => r.json()).catch(() => ({ google: false }));
+    if (!cfg.google) {
+      setMessage("Google sign-in is not configured yet — set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Vercel, then enable the Google provider (see README).");
+      return;
+    }
+    await signIn("google", { callbackUrl: "/dashboard" });
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -23,7 +34,7 @@ export default function LoginPage() {
   return (
     <div className="card">
       <h1>Log in</h1>
-      <p className="muted">Demo login — in production this uses Auth.js with email / Google / passkey. Use the demo pupil email pupil@example.com to try it.</p>
+      <p className="muted">Log in with Google (when it is configured), or with the demo email login below — use the demo pupil email pupil@example.com to try it.</p>
       <form onSubmit={submit}>
         <label>Email</label>
         <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
@@ -35,7 +46,7 @@ export default function LoginPage() {
         </button>
       </p>
       <p>
-        <button type="button" className="secondary" onClick={() => setMessage("Google sign-in is not configured yet — set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Vercel, then enable the Google provider (see README).")}>
+        <button type="button" className="secondary" onClick={googleSignIn}>
           Continue with Google
         </button>
       </p>

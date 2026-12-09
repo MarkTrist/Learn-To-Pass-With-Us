@@ -61,6 +61,10 @@ export interface Lesson {
   /** Price in GBP, e.g. 40 for a 1-hour lesson. */
   priceGbp: number;
   notes?: string;
+  /** Stripe Checkout session id, when the lesson was paid by card.
+   * Used by the Stripe webhook to avoid creating the same lesson
+   * twice if Stripe retries the webhook. */
+  stripeSessionId?: string;
   createdAt: string;
 }
 

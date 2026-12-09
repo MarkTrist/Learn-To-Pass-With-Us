@@ -6,8 +6,9 @@ deploy on Vercel. No real secrets, keys or personal data are in this repo.
 
 > **Status: working demo / starter.** All pages, booking, messaging,
 > progress, licence and account-deletion flows work with demo data.
-> Stripe, Google sign-in and live Google Calendar are wired as
-> placeholders — see "What still needs real keys" below.
+> Stripe Checkout and Google sign-in are now wired live (they need
+> real keys in Vercel — see below); live Google Calendar is still a
+> placeholder — see "What still needs real keys" below.
 
 ## What's included
 
@@ -21,20 +22,33 @@ deploy on Vercel. No real secrets, keys or personal data are in this repo.
   (`app/api/auth/signup/route.ts`). The code is not in this repo.
   Pupils must give their **full home address** at sign-up, and can add
   an alternative address (e.g. college) for pickup / drop-off.
-- **Google sign-in placeholder** — buttons are present; wire Auth.js
-  (see below). **Biometrics / passkey placeholder** — button on the login
+- **Google sign-in (live)** — Auth.js v5 (`next-auth@beta`, `lib/auth.ts`,
+  `app/api/auth/[...nextauth]`). "Continue with Google" on the login and
+  sign-up pages signs pupils in with Google; new Google users are created
+  as pupils, and instructors still sign up with the passcode. Needs
+  `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `NEXTAUTH_URL` /
+  `NEXTAUTH_SECRET` in Vercel — when they are not set, the buttons show
+  a clear "not configured" message and the demo email login keeps working.
+  **Biometrics / passkey placeholder** — button on the login
   page; wire WebAuthn (see `lib/auth.ts`).
 - **Booking** (`app/book`, `app/api/bookings`) — enter pickup **and**
   drop-off addresses first (both required), pick a length, then times
   appear for that date. Pay by card or cash. Cancel / amend from the
   Dashboard (`app/dashboard`). If no time works, pupils can
   **request another time** (`app/api/time-requests`).
-- **Payments** — Stripe Checkout placeholder (`app/api/stripe/checkout`)
-  plus a **cash option** (lesson is marked "cash due" until paid in
-  person). Prices: 1 hour £40, 1.5 hours £60, 2 hours £80 — see
-  `lib/pricing.ts`. The instructor can set a **different price per
-  pupil** per lesson length at `/pricing` (`app/api/pricing`); a custom
-  price always wins for that pupil.
+- **Payments** — Stripe Checkout, live (`app/api/stripe/checkout`).
+  Card payments go through Stripe Checkout (GBP, price worked out
+  server-side from `lib/pricing.ts`); the lesson is created by the
+  webhook (`app/api/stripe/webhook`, event `checkout.session.completed`)
+  once Stripe confirms payment, and the pupil lands on `/book/success`
+  (which checks the session via `app/api/stripe/verify`). Needs
+  `STRIPE_SECRET_KEY` (test keys first) and `STRIPE_WEBHOOK_SECRET` in
+  Vercel — without a secret key the checkout route returns 503 and the
+  booking page tells the pupil to choose cash. Plus a **cash option**
+  (lesson is marked "cash due" until paid in person). Prices: 1 hour £40,
+  1.5 hours £60, 2 hours £80 — see `lib/pricing.ts`. The instructor can set a
+  **different price per pupil** per lesson length at `/pricing`
+  (`app/api/pricing`); a custom price always wins for that pupil.
 - **Availability** (`app/api/availability`, `lib/availability.ts`) —
   driven by Google Calendar / Connecteam when configured, with a demo
   fallback when it isn't. See "Google Calendar / Connecteam" below.
@@ -108,10 +122,10 @@ npm run build                 # production build check
 | `INSTRUCTOR_PASSCODE` | **Yes, before instructors sign up** | Strong random code, e.g. `openssl rand -hex 8`. Do **not** use a car registration, name or birthday. Change it if it ever leaks. |
 | `STRIPE_SECRET_KEY` | For live card payments | From Stripe Dashboard → API keys, `sk_test_…` first, then `sk_live_…`. |
 | `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | For live card payments | `pk_test_…` / `pk_live_…`. |
-| `STRIPE_WEBHOOK_SECRET` | Optional | When you add a Stripe webhook. |
+| `STRIPE_WEBHOOK_SECRET` | For card payments in production | Signing secret for the webhook endpoint (see "Stripe" below). Without it, webhook requests are accepted unverified — local dev only. |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | For Google sign-in | Google Cloud Console → OAuth 2.0 credentials. |
-| `NEXTAUTH_URL` | For Google sign-in | Your Vercel domain, e.g. `https://learn-to-pass-with-us.vercel.app`. |
-| `NEXTAUTH_SECRET` | For Google sign-in | Random: `openssl rand -base64 32`. |
+| `NEXTAUTH_URL` | For Google sign-in | Your Vercel domain, e.g. `https://learn-to-pass-with-us-2.vercel.app`. |
+| `NEXTAUTH_SECRET` | For Google sign-in | Random: `openssl rand -base64 32`. (Auth.js v5 also accepts `AUTH_SECRET`.) |
 | `GOOGLE_CALENDAR_ID` | For live availability | Calendar ID of the Connecteam calendar in Google Calendar. |
 | `GOOGLE_SERVICE_ACCOUNT_KEY` | For live availability (API) | Service-account key; share the calendar with it read-only. |
 | `BOOKED_LESSONS_CALENDAR_ID` | For the booked-lessons calendar | Calendar ID of a separate calendar, e.g. "Learn To Pass With Us — Booked Lessons". |
@@ -119,6 +133,67 @@ npm run build                 # production build check
 
 **No real secrets are in this repo.** `.env.example` contains placeholders
 only. Never commit `.env.local`.
+
+## Stripe — card payments (live, test-mode ready)
+
+Card payments use Stripe Checkout — no card details are ever handled
+by this site.
+
+**How it works:**
+
+1. The pupil picks "Pay by card" on `/book`. The booking page POSTs
+   the lesson to `POST /api/stripe/checkout`, which creates a Checkout
+   session in GBP at the server-side price (£40 / £60 / £80, or the
+   pupil's custom price) and returns Stripe's payment URL.
+2. The pupil pays on Stripe and is sent back to `/book/success`,
+   which checks the session with `GET /api/stripe/verify` and shows
+   the confirmed booking (or a clear pending / not-paid message).
+3. Stripe also calls `POST /api/stripe/webhook` with
+   `checkout.session.completed`. The webhook verifies Stripe's
+   signature (when `STRIPE_WEBHOOK_SECRET` is set), then creates the
+   lesson with the same shared logic as `POST /api/bookings`
+   (`lib/bookings.ts` — availability is re-checked server-side, and a
+   lesson is never created twice for the same Checkout session).
+
+**To set it up (test mode first):**
+
+1. In the Stripe Dashboard, use the test keys: `sk_test_…` as
+   `STRIPE_SECRET_KEY` and `pk_test_…` as
+   `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` in Vercel, then redeploy.
+2. Test card: **4242 4242 4242 4242**, any future expiry, any CVC.
+   Book a lesson by card and check it appears on the dashboard.
+3. Add the webhook: Stripe Dashboard → Developers → Webhooks → Add
+   endpoint `https://<your-domain>/api/stripe/webhook`, event
+   `checkout.session.completed`. Copy the signing secret (`whsec_…`)
+   into `STRIPE_WEBHOOK_SECRET` in Vercel and redeploy. Until the
+   webhook is live, card-paid lessons only appear after Stripe's
+   confirmation reaches the site — the success page will say the
+   lesson is being confirmed.
+4. To test the webhook locally: `stripe listen --forward-to
+   localhost:3000/api/stripe/webhook` (Stripe CLI), which prints a
+   test `whsec_…` to use as `STRIPE_WEBHOOK_SECRET` locally.
+5. When test mode works, swap the keys for live keys (`sk_live_…` /
+   `pk_live_…`) and create the webhook endpoint again in live mode.
+
+## Google sign-in — Auth.js v5 (live)
+
+"Continue with Google" on `/login` and `/signup` uses Auth.js v5
+(`next-auth@beta`, `lib/auth.ts`, `app/api/auth/[...nextauth]`).
+
+**To set it up:**
+
+1. In Google Cloud Console → APIs & Services → Credentials, create an
+   **OAuth client ID** (Web application).
+2. Add the Authorised redirect URI for each domain you use:
+   `http://localhost:3000/api/auth/callback/google` and
+   `https://learn-to-pass-with-us-2.vercel.app/api/auth/callback/google`.
+3. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `NEXTAUTH_URL`
+   (your Vercel domain) and `NEXTAUTH_SECRET` (random,
+   `openssl rand -base64 32`) in Vercel, then redeploy.
+4. New Google users are created as **pupils** by default. Instructors
+   still sign up with the passcode — Google sign-in never promotes
+   anyone to instructor. The demo email login on `/login` keeps
+   working alongside Google sign-in.
 
 ## Google Calendar / Connecteam — availability
 
@@ -167,11 +242,14 @@ can see them at a glance, separate from his work rota:
 
 ## What still needs real keys before going live
 
-- **Stripe** — test keys first, then live keys; uncomment the live
-  Checkout code in `app/api/stripe/checkout/route.ts` and test a
-  checkout in Stripe test mode. Cash payments already work.
-- **Google sign-in** — Auth.js (`next-auth@beta`) + Google OAuth
-  credentials; see `lib/auth.ts` for the exact steps.
+- **Stripe** — live Checkout code is in `app/api/stripe/checkout/route.ts`.
+  Add test keys first, test a checkout with card 4242 4242 4242 4242,
+  add the webhook (`/api/stripe/webhook`, event
+  `checkout.session.completed`) and its signing secret, then swap to
+  live keys. Cash payments already work.
+- **Google sign-in** — Auth.js v5 (`next-auth@beta`) is wired in
+  `lib/auth.ts`. Add the Google OAuth credentials, `NEXTAUTH_URL` and
+  `NEXTAUTH_SECRET` in Vercel; see "Google sign-in" above.
 - **Biometrics / passkeys** — WebAuthn (`@simplewebauthn/*`); the
   button is a placeholder. Biometrics never leave the user's device.
 - **Database** — the demo store (`lib/data.ts`) is in-memory and resets
@@ -188,12 +266,16 @@ can see them at a glance, separate from his work rota:
 ## Project structure
 
 ```
-app/            Pages: home, signup, login, book, schedule, dashboard,
-                progress, messages, licence, settings, terms
-app/api/        API routes: auth/signup, availability, bookings,
-                messages, stripe/checkout, calendar/ics, account
+app/            Pages: home, signup, login, book (+ /book/success),
+                schedule, dashboard, progress, messages, licence,
+                settings, terms
+app/api/        API routes: auth/signup, auth/[...nextauth],
+                auth/config, availability, bookings, messages,
+                stripe/checkout, stripe/webhook, stripe/verify,
+                calendar/ics, account
 components/     TermsModal, AddToCalendar
-lib/            types, data (demo store), auth, availability, calendar (.ics)
+lib/            types, data (demo store), auth, availability, bookings
+                (shared lesson creation), pricing, theory, calendar (.ics)
 public/car.jpg  Hero image — likeness of a black 2007 VW Golf GTI
 .env.example    All env vars, placeholders only
 ```

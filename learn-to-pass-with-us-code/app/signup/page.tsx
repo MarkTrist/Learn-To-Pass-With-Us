@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { signIn } from "next-auth/react";
 
 export default function SignupPage() {
   const [role, setRole] = useState<"pupil" | "instructor">("pupil");
@@ -12,6 +13,16 @@ export default function SignupPage() {
   const [altLabel, setAltLabel] = useState("");
   const [altAddress, setAltAddress] = useState("");
   const [message, setMessage] = useState("");
+
+  async function googleSignIn() {
+    setMessage("");
+    const cfg = await fetch("/api/auth/config").then((r) => r.json()).catch(() => ({ google: false }));
+    if (!cfg.google) {
+      setMessage("Google sign-in is not configured yet — set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Vercel, then enable the Google provider (see README).");
+      return;
+    }
+    await signIn("google", { callbackUrl: "/dashboard" });
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -70,8 +81,8 @@ export default function SignupPage() {
         <p><label><input type="checkbox" required style={{ width: "auto" }} /> I have read the <Link href="/terms">terms and conditions</Link></label></p>
         <button type="submit">Create account</button>
       </form>
-      <p className="muted">Google sign-up: wire up Auth.js with GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET (see README). The button below is a placeholder until then.</p>
-      <button type="button" className="secondary" onClick={() => setMessage("Google sign-in is not configured yet — set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Vercel, then enable the Google provider (see README).")}>
+      <p className="muted">Google sign-up: signing in with Google creates a pupil account. Instructors still sign up with the passcode above.</p>
+      <button type="button" className="secondary" onClick={googleSignIn}>
         Continue with Google
       </button>
       {message && <p>{message}</p>}

@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
-import { addLesson, lessons, updateLesson } from "../../../lib/data";
+import { lessons, updateLesson } from "../../../lib/data";
 import { getAvailability } from "../../../lib/availability";
 import { getPriceGbp } from "../../../lib/pricing";
+import { createBookedLesson } from "../../../lib/bookings";
 import type { Lesson } from "../../../lib/types";
 
 /** GET /api/bookings — list booked lessons (demo: all lessons). */
@@ -19,44 +20,17 @@ export async function GET() {
  */
 export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}));
-  const { date, startTime, durationMinutes, pickup, dropoff, paymentMethod, pupilId } = body as {
-    date?: string; startTime?: string; durationMinutes?: number;
-    pickup?: string; dropoff?: string; paymentMethod?: "stripe" | "cash"; pupilId?: string;
-  };
-  if (!date || !startTime || !pickup || !dropoff) {
-    return NextResponse.json({ error: "Date, start time, pickup address and drop-off address are all required." }, { status: 400 });
+  // Shared logic in lib/bookings.ts — it validates the input,
+  // re-checks the slot against the full availability rules
+  // (teaching hours, 1hr work buffer, flat 30-min gap, max 30-min
+  // travel) and works out the price server-side. The Stripe
+  // webhook uses the same function, so a paid lesson is created
+  // by exactly the same rules.
+  const result = createBookedLesson(body);
+  if ("error" in result) {
+    return NextResponse.json({ error: result.error }, { status: result.status });
   }
-  const duration = [60, 90, 120].includes(Number(durationMinutes)) ? Number(durationMinutes) : 60;
-  const pupil = pupilId || "pupil-1";
-
-  // Re-check the slot against the full availability rules (teaching
-  // hours, 1hr work buffer, flat 30-min gap, max 30-min travel).
-  const slots = getAvailability(14, { durationMinutes: duration, pickup, dropoff, pupilId: pupil });
-  const slot = slots.find((s) => s.date === date && s.startTime === startTime);
-  if (!slot || !slot.available) {
-    return NextResponse.json({ error: slot?.reason ? `That slot is not available: ${slot.reason}.` : "That slot is not available." }, { status: 409 });
-  }
-
-  const lesson: Lesson = {
-    id: `lesson-${Date.now()}`,
-    pupilId: pupil,
-    pupilName: "Demo Pupil",
-    instructorId: "instructor-1",
-    date,
-    startTime,
-    durationMinutes: duration,
-    pickup,
-    dropoff,
-    status: "booked",
-    paymentMethod: paymentMethod === "cash" ? "cash" : "stripe",
-    paymentStatus: paymentMethod === "cash" ? "cash-due" : "paid",
-    priceGbp: getPriceGbp(pupil, duration),
-    createdAt: new Date().toISOString(),
-  };
-  addLesson(lesson);
-  // Production: also create the event on BOOKED_LESSONS_CALENDAR_ID
-  // via the Google Calendar API here (see README).
-  return NextResponse.json({ lesson }, { status: 201 });
+  return NextResponse.json({ lesson: result.lesson }, { status: 201 });
 }
 
 /** PATCH /api/bookings — amend or cancel. Body: { id, date?, startTime?, durationMinutes?, pickup?, dropoff?, status? }
