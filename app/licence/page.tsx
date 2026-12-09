@@ -1,0 +1,165 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+interface PupilRecord {
+  id: string;
+  name: string;
+  theoryPassDate?: string;
+  theoryExpiryDate?: string | null;
+  theoryExpired?: boolean;
+  daysUntilTheoryExpiry?: number | null;
+  drivingTestDateTime?: string;
+  licenceCheckedAt?: string | null;
+  licenceCheckedBy?: string;
+  visionCheckedAt?: string | null;
+  visionCheckedBy?: string;
+}
+
+function formatTestDateTime(value: string) {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return value;
+  return d.toLocaleString("en-GB", {
+    day: "numeric", month: "long", year: "numeric",
+    hour: "2-digit", minute: "2-digit", hour12: false,
+  });
+}
+
+export default function LicencePage() {
+  const [file, setFile] = useState("");
+  const [message, setMessage] = useState("");
+  const [pupil, setPupil] = useState<PupilRecord | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [passDate, setPassDate] = useState("");
+  const [testDateTime, setTestDateTime] = useState("");
+  const [role, setRole] = useState<string>("");
+
+  async function load() {
+    const d = await fetch("/api/pupil").then((r) => r.json());
+    if (d.pupil) {
+      setPupil(d.pupil);
+      setPassDate(d.pupil.theoryPassDate || "");
+      setTestDateTime(d.pupil.drivingTestDateTime || "");
+    }
+    setLoading(false);
+  }
+
+  useEffect(() => {
+    load();
+    try {
+      const session = JSON.parse(localStorage.getItem("ltpwu-demo-session") || "{}");
+      setRole(session.role || "");
+    } catch { /* no demo session — pupil view */ }
+  }, []);
+
+  async function saveTheory() {
+    const res = await fetch("/api/pupil", {
+      method: "PATCH", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pupilId: pupil?.id, theoryPassDate: passDate || null, drivingTestDateTime: testDateTime || null }),
+    });
+    const data = await res.json();
+    if (!res.ok) { setMessage(data.error || "Could not save."); return; }
+    setPupil(data.pupil);
+    setMessage("Theory and test details saved.");
+  }
+
+  async function saveCheck(field: "licenceChecked" | "visionChecked", checked: boolean) {
+    const res = await fetch("/api/pupil", {
+      method: "PATCH", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pupilId: pupil?.id, [field]: checked, checkedBy: "Mark" }),
+    });
+    const data = await res.json();
+    if (!res.ok) { setMessage(data.error || "Could not save."); return; }
+    setPupil(data.pupil);
+    setMessage(checked ? "Checked — recorded." : "Check removed.");
+  }
+
+  const isInstructor = role === "instructor";
+
+  return (
+    <div>
+      <div className="card">
+        <h1>Licence details</h1>
+        <p>Upload a photo or scan of your provisional driving licence. In production this is stored securely (e.g. Vercel Blob / S3) and only your instructor can see it — do not email licence photos.</p>
+        <label>Licence photo / scan</label>
+        <input type="file" accept="image/*,.pdf" onChange={(e) => setFile(e.target.files?.[0]?.name || "")} />
+        {file && <p>Selected: {file}</p>}
+        <button type="button" onClick={() => setMessage(file ? "Licence uploaded (demo — file is not stored yet; wire Vercel Blob / S3 in production)." : "Please choose a file first.")}>Upload licence</button>
+        <h2>DVLA check code</h2>
+        <p>Your instructor may ask for a DVLA check code so they can check your licence details. Get one here:</p>
+        <p><a href="https://www.gov.uk/view-driving-licence" target="_blank" rel="noreferrer">Get your DVLA check code — gov.uk/view-driving-licence</a></p>
+        <p className="muted">The check code is valid for 21 days. Share it only with your instructor.</p>
+      </div>
+
+      <div className="card">
+        <h2>Theory test</h2>
+        {loading ? <p>Loading…</p> : (
+          <>
+            <p>
+              <label>Theory test pass date:{" "}
+                <input type="date" value={passDate} onChange={(e) => setPassDate(e.target.value)} />
+              </label>
+            </p>
+            {pupil?.theoryExpiryDate ? (
+              <p>
+                Theory pass expires: <strong>{pupil.theoryExpiryDate}</strong>{" "}
+                {pupil.theoryExpired
+                  ? <span style={{ color: "#b00020" }}>— expired, you will need to retake your theory before your practical test.</span>
+                  : <span className="muted">({pupil.daysUntilTheoryExpiry} days left)</span>}
+              </p>
+            ) : (
+              <p className="muted">Your theory pass is valid for 2 years — the expiry date will show here once you add your pass date.</p>
+            )}
+            <p>
+              <label>Practical test date and time:{" "}
+                <input
+                  type="datetime-local" step={60} value={testDateTime}
+                  disabled={!passDate}
+                  title={passDate ? "Pick the date and time — to the minute, e.g. 08:47" : "Add your theory pass date first"}
+                  onChange={(e) => setTestDateTime(e.target.value)}
+                />
+              </label>
+            </p>
+            {!passDate && <p className="muted">Add your theory pass date first — you can only add a practical test date once you have passed your theory.</p>}
+            {pupil?.drivingTestDateTime && <p>Booked test: <strong>{formatTestDateTime(pupil.drivingTestDateTime)}</strong></p>}
+            <button type="button" onClick={saveTheory}>Save theory and test details</button>
+          </>
+        )}
+      </div>
+
+      <div className="card">
+        <h2>Instructor checks</h2>
+        <p className="muted">For your instructor (Mark) only — tick these once he has physically checked you in person.</p>
+        {loading ? <p>Loading…</p> : (
+          <>
+            <p>
+              <label>
+                <input
+                  type="checkbox" checked={!!pupil?.licenceCheckedAt} disabled={!isInstructor}
+                  onChange={(e) => saveCheck("licenceChecked", e.target.checked)}
+                />{" "}
+                I have physically checked this pupil&apos;s licence details
+              </label>
+              {pupil?.licenceCheckedAt && <span className="muted"> — checked by {pupil.licenceCheckedBy} on {new Date(pupil.licenceCheckedAt).toLocaleDateString("en-GB")}</span>}
+              {!pupil?.licenceCheckedAt && <span className="muted"> — not yet checked</span>}
+            </p>
+            <p>
+              <label>
+                <input
+                  type="checkbox" checked={!!pupil?.visionCheckedAt} disabled={!isInstructor}
+                  onChange={(e) => saveCheck("visionChecked", e.target.checked)}
+                />{" "}
+                I have physically checked this pupil&apos;s vision (can read a number plate at 20 metres)
+              </label>
+              {pupil?.visionCheckedAt && <span className="muted"> — checked by {pupil.visionCheckedBy} on {new Date(pupil.visionCheckedAt).toLocaleDateString("en-GB")}</span>}
+              {!pupil?.visionCheckedAt && <span className="muted"> — not yet checked</span>}
+            </p>
+            {!isInstructor && <p className="muted">Only your instructor can tick these boxes.</p>}
+          </>
+        )}
+      </div>
+
+      {message && <p>{message}</p>}
+    </div>
+  );
+}

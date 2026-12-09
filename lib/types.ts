@@ -1,0 +1,109 @@
+export type Role = "pupil" | "instructor";
+
+export interface SavedAddress {
+  label: string;
+  address: string;
+}
+
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  /** Pupils only: true once they have accepted the Terms splash. */
+  termsAcceptedAt?: string | null;
+  /** Pupils only: DVLA check-code / licence upload status. */
+  licenceStatus?: "not-started" | "uploaded" | "verified";
+  /** Pupils only: date they passed their theory test (YYYY-MM-DD).
+   * The theory pass expires 2 years after this date — see
+   * lib/theory.ts (theoryExpiryDate). */
+  theoryPassDate?: string;
+  /** Pupils only: booked practical driving test, "YYYY-MM-DDTHH:MM"
+   * (minute precision — test times can be e.g. 08:47). Only settable
+   * once a theory pass date is entered. */
+  drivingTestDateTime?: string;
+  /** Instructor-only: Mark has physically checked the pupil's
+   * licence details in person. */
+  licenceCheckedAt?: string | null;
+  licenceCheckedBy?: string;
+  /** Instructor-only: Mark has physically checked the pupil's
+   * vision (number plate at 20 metres) in person. */
+  visionCheckedAt?: string | null;
+  visionCheckedBy?: string;
+  /** Pupils must give their full home address at sign-up. */
+  homeAddress?: string;
+  /** Alternative pickup / drop-off addresses, e.g. home, college, work. */
+  savedAddresses?: SavedAddress[];
+  createdAt: string;
+}
+
+export type LessonStatus = "booked" | "cancelled" | "completed";
+export type PaymentMethod = "stripe" | "cash";
+export type PaymentStatus = "paid" | "cash-due" | "refunded";
+
+export interface Lesson {
+  id: string;
+  pupilId: string;
+  pupilName: string;
+  instructorId: string;
+  /** ISO date, e.g. 2026-12-09 */
+  date: string;
+  /** 24h time, e.g. 09:30 */
+  startTime: string;
+  /** Duration in minutes. */
+  durationMinutes: number;
+  pickup: string;
+  /** Drop-off address — required at booking, may differ from pickup. */
+  dropoff?: string;
+  status: LessonStatus;
+  paymentMethod: PaymentMethod;
+  paymentStatus: PaymentStatus;
+  /** Price in GBP, e.g. 40 for a 1-hour lesson. */
+  priceGbp: number;
+  notes?: string;
+  createdAt: string;
+}
+
+export interface Message {
+  id: string;
+  threadId: string;
+  fromId: string;
+  fromName: string;
+  toId: string;
+  body: string;
+  createdAt: string;
+}
+
+export interface AvailabilitySlot {
+  date: string;
+  startTime: string;
+  endTime: string;
+  available: boolean;
+  /** Why unavailable, e.g. "Work — Connecteam" or "Booked lesson". */
+  reason?: string;
+}
+
+/** A pupil asking for a time when no slot is available. */
+export interface TimeRequest {
+  id: string;
+  pupilId: string;
+  pupilName: string;
+  date: string;
+  preferredTime?: string;
+  durationMinutes: number;
+  pickup: string;
+  dropoff: string;
+  note?: string;
+  status: "pending" | "answered";
+  createdAt: string;
+}
+
+export interface ProgressItem {
+  id: string;
+  pupilId: string;
+  topic: string;
+  /** 0 = not started, 1 = introduced, 2 = practising, 3 = ready for test */
+  level: number;
+  note?: string;
+  updatedAt: string;
+}

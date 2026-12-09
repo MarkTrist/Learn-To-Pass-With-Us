@@ -1,0 +1,181 @@
+import type { AvailabilitySlot, Lesson } from "./types";
+import { lessons } from "./data";
+import { estimateTravelMinutes, MAX_TRAVEL_MINUTES } from "./travel";
+
+/**
+ * Availability — Mark's rules, set 2026-12-09.
+ *
+ * Teaching hours: 07:00 (first lesson) to 18:00 (last lesson must
+ * finish by 18:00), seven days a week — Sundays included.
+ * Start times are on a
+ * 30-minute grid, so a 90-minute lesson can start at 16:30 and
+ * finish at 18:00, and a 2-hour lesson can start at 16:00.
+ *
+ * Work (Connecteam via Google Calendar): Mark CAN teach on a work
+ * day, but a lesson must FINISH at least 1 hour before a work shift
+ * starts, and must START at least 1 hour after a work shift ends.
+ * Lessons are never offered during a shift itself.
+ * Consequence, by design: on a full shift day such as 2026-12-09
+ * (08:30–16:30) there is no 1-hour+ slot — the morning window
+ * 07:00–07:30 and the evening window 17:30–18:00 are both too short.
+ *
+ * Between lessons: a flat 30 minutes between lessons for DIFFERENT
+ * pupils — no back-to-back bookings for a different pupil. That
+ * 30 minutes covers write-up / progress notes and travel.
+ *
+ * The SAME pupil MAY book back-to-back: it is a failsafe for a
+ * pupil who meant to book 2 hours instead of 1, or who wants a
+ * 4-hour block (e.g. two back-to-back 2-hour lessons). The gap
+ * for the same pupil is just the travel time between the lessons.
+ *
+ * Travel: availability also depends on the drive from the previous
+ * lesson's drop-off to this lesson's pickup, and from this lesson's
+ * drop-off to the next lesson's pickup. Maximum driving time is
+ * 30 minutes. For a different pupil it must fit inside the
+ * 30-minute gap; for the same pupil it is the only gap required.
+ * See lib/travel.ts — the demo estimator there is replaced by a
+ * routing API in production.
+ *
+ * Google Calendar wiring (see README.md): set GOOGLE_CALENDAR_ID and
+ * GOOGLE_SERVICE_ACCOUNT_KEY, then replace getWorkShifts() below with
+ * a Google Calendar events.list call for the next 14 days. Until
+ * then the demo shifts below (Mark's real Connecteam rota, as known
+ * on 2026-12-09) are used, so the booking page always works.
+ */
+
+export const TEACHING_START_MINUTES = 7 * 60; // 07:00
+export const TEACHING_END_MINUTES = 18 * 60; // 18:00, last lesson finishes by then
+export const GAP_MINUTES = 30; // Flat gap between lessons for different pupils.
+export const WORK_BUFFER_MINUTES = 60;
+
+export interface WorkShift {
+  date: string; // YYYY-MM-DD, day the shift starts
+  startMinutes: number; // minutes from midnight on that date
+  endMinutes: number; // may exceed 1440 if it runs past midnight
+  summary: string;
+}
+
+/** Demo work shifts — Mark's Connecteam rota as known on 2026-12-09. */
+export function getDemoWorkShifts(): WorkShift[] {
+  return [
+    { date: "2026-12-09", startMinutes: 8 * 60 + 30, endMinutes: 16 * 60 + 30, summary: "192" },
+    { date: "2026-12-10", startMinutes: 14 * 60 + 30, endMinutes: 24 * 60 + 30, summary: "331" },
+    { date: "2026-12-11", startMinutes: 15 * 60 + 30, endMinutes: 24 * 60 + 30, summary: "192" },
+    { date: "2026-12-12", startMinutes: 10 * 60 + 30, endMinutes: 19 * 60 + 30, summary: "331" },
+    { date: "2026-12-15", startMinutes: 6 * 60 + 45, endMinutes: 16 * 60 + 30, summary: "165-Fordwater School Run" },
+  ];
+}
+
+export function getWorkShifts(): WorkShift[] {
+  // Live wiring point: fetch Google Calendar events here when
+  // GOOGLE_CALENDAR_ID is set. Until then, use the demo rota.
+  return getDemoWorkShifts();
+}
+
+function toMinutes(time: string): number {
+  const [h, m] = time.split(":").map(Number);
+  return h * 60 + (m || 0);
+}
+
+function toTime(minutes: number): string {
+  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+}
+
+function dateAddDays(iso: string, days: number): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Work shifts overlapping a given date, expressed in that date's minutes. */
+function shiftsForDate(date: string, shifts: WorkShift[]): { start: number; end: number; summary: string }[] {
+  const out: { start: number; end: number; summary: string }[] = [];
+  for (const s of shifts) {
+    if (s.date === date) {
+      out.push({ start: s.startMinutes, end: Math.min(s.endMinutes, 24 * 60), summary: s.summary });
+    }
+    // A shift that started yesterday and runs past midnight.
+    if (dateAddDays(s.date, 1) === date && s.endMinutes > 24 * 60) {
+      out.push({ start: 0, end: s.endMinutes - 24 * 60, summary: s.summary });
+    }
+  }
+  return out;
+}
+
+export interface AvailabilityOptions {
+  durationMinutes?: number;
+  pickup?: string;
+  dropoff?: string;
+  pupilId?: string;
+  /** When amending a lesson, ignore that lesson itself. */
+  excludeLessonId?: string;
+}
+
+export function getAvailability(days = 14, opts: AvailabilityOptions = {}): AvailabilitySlot[] {
+  const duration = opts.durationMinutes || 60;
+  const shifts = getWorkShifts();
+  const slots: AvailabilitySlot[] = [];
+  const today = new Date();
+  for (let d = 0; d < days; d++) {
+    const date = new Date(today);
+    date.setDate(today.getDate() + d);
+    const iso = date.toISOString().slice(0, 10);
+    // Sundays included — Mark is available seven days a week.
+    const dayLessons = lessons
+      .filter((l) => l.date === iso && l.status === "booked" && l.id !== opts.excludeLessonId)
+      .sort((a, b) => toMinutes(a.startTime) - toMinutes(b.startTime));
+    const dayShifts = shiftsForDate(iso, shifts);
+
+    for (let start = TEACHING_START_MINUTES; start + duration <= TEACHING_END_MINUTES; start += 30) {
+      const end = start + duration;
+      let available = true;
+      let reason: string | undefined;
+
+      // Work buffer: finish 1hr before work, start 1hr after work.
+      for (const s of dayShifts) {
+        if (end > s.start - WORK_BUFFER_MINUTES && start < s.end + WORK_BUFFER_MINUTES) {
+          available = false;
+          reason = `Work — Connecteam ${s.summary} (1hr either side)`;
+          break;
+        }
+      }
+
+      // Existing lessons: overlap, flat 30-min gap (different
+      // pupils only), and travel. Same pupil: back-to-back is
+      // allowed — the only gap required is the travel time.
+      if (available) {
+        for (const l of dayLessons) {
+          const lStart = toMinutes(l.startTime);
+          const lEnd = lStart + l.durationMinutes;
+          const samePupil = opts.pupilId ? l.pupilId === opts.pupilId : false;
+          const needed = samePupil ? 0 : GAP_MINUTES;
+          if (start < lEnd && end > lStart) {
+            available = false; reason = "Booked lesson"; break;
+          }
+          // This lesson after an existing one.
+          if (start >= lEnd) {
+            const travel = estimateTravelMinutes(l.dropoff || l.pickup, opts.pickup || "");
+            if (travel > MAX_TRAVEL_MINUTES) { available = false; reason = `Travel time over ${MAX_TRAVEL_MINUTES} min from previous lesson`; break; }
+            const gapNeeded = Math.max(needed, travel);
+            if (start - lEnd < gapNeeded) { available = false; reason = samePupil ? `Travel time from previous lesson (${travel} min)` : "Needs 30 min between lessons"; break; }
+          }
+          // This lesson before an existing one.
+          if (end <= lStart) {
+            const travel = estimateTravelMinutes(opts.dropoff || opts.pickup || "", l.pickup);
+            if (travel > MAX_TRAVEL_MINUTES) { available = false; reason = `Travel time over ${MAX_TRAVEL_MINUTES} min to next lesson`; break; }
+            const gapNeeded = Math.max(needed, travel);
+            if (lStart - end < gapNeeded) { available = false; reason = samePupil ? `Travel time to next lesson (${travel} min)` : "Needs 30 min between lessons"; break; }
+          }
+        }
+      }
+      slots.push({ date: iso, startTime: toTime(start), endTime: toTime(end), available, reason });
+    }
+  }
+  return slots;
+}
+
+export function getDemoAvailability(days = 14, opts: AvailabilityOptions = {}): AvailabilitySlot[] {
+  return getAvailability(days, opts);
+}
+
+export type { Lesson };
