@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<!--
+  Learn To Pass With Us — single-file demo / prototype
+  ======================================================
+  HOW TO USE IN STACKBLITZ
+  1. In StackBlitz, create a new project (or open a blank static project).
+  2. Paste the WHOLE contents of this file into index.html (replace anything there).
+  3. Run / preview it — no build step, no npm, no external files.
+     All CSS is in <style> below and all JavaScript is in <script> below.
+     Data (accounts, bookings, messages, progress) is stored in your
+     browser's localStorage, so it works as a demo only.
+
+  THIS IS A DEMO / PROTOTYPE, NOT THE LIVE SITE
+  - No real secrets are in this file. Do NOT add real Stripe keys,
+    Google OAuth secrets, or any password here.
+  - Card payment is a demo placeholder only — no money is taken.
+  - Google sign-in and biometrics are demo buttons only.
+  - Availability is demo data (Mon–Sat 08:00–18:00, with Wed 9 Dec 2026
+    08:30–16:30 blocked as a work shift). Live Connecteam / Google
+    Calendar availability, real Stripe, Google sign-in, biometrics and
+    a real database are in the Next.js Vercel version already provided
+    (learn-to-pass-with-us-code.zip).
+  - Instructor sign-up is gated by INSTRUCTOR_PASSCODE at the top of
+    the <script> below. Replace "REPLACE_WITH_YOUR_CODE" with your
+    chosen code before sharing this file with anyone.
+  - The car photo is a likeness of a black 2007 VW Golf GTI, embedded
+    below. Replace it with a real photo of your car before going live.
+-->
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Learn To Pass With Us — Driving School</title>
+<style>
+* { box-sizing: border-box; }
+body { font-family: Arial, Helvetica, sans-serif; margin: 0; background: #f4f6f8; color: #1a1a1a; line-height: 1.5; }
+header { background: #0b3d5c; color: #fff; padding: 16px; }
+header h1 { margin: 0 0 4px; font-size: 26px; }
+header p { margin: 0; opacity: .9; }
+nav { background: #0b3d5c; padding: 0 12px 12px; display: flex; flex-wrap: wrap; gap: 8px; }
+nav button, .btn { background: #fff; color: #0b3d5c; border: 0; border-radius: 6px; padding: 9px 14px; font-weight: bold; cursor: pointer; }
+nav button.active { background: #ffc107; color: #1a1a1a; }
+main { max-width: 900px; margin: 0 auto; padding: 16px; }
+section { display: none; background: #fff; border-radius: 10px; padding: 20px; margin-bottom: 16px; }
+section.active { display: block; }
+h2 { margin-top: 0; color: #0b3d5c; }
+.hero img { width: 100%; border-radius: 10px; display: block; }
+.hero { background: #fff; border-radius: 10px; padding: 20px; margin-bottom: 16px; }
+label { display: block; margin: 10px 0 4px; font-weight: bold; }
+input, select, textarea { width: 100%; padding: 9px; border: 1px solid #bbb; border-radius: 6px; font-size: 15px; }
+.btn { background: #0b3d5c; color: #fff; margin-top: 12px; }
+.btn.secondary { background: #e9ecef; color: #1a1a1a; }
+.btn.danger { background: #b00020; color: #fff; }
+.btn.small { padding: 6px 10px; font-size: 14px; margin: 4px 4px 0 0; }
+.card { border: 1px solid #ddd; border-radius: 8px; padding: 12px; margin: 10px 0; }
+.note { background: #fff8e1; border-left: 4px solid #ffc107; padding: 10px 12px; border-radius: 4px; margin: 12px 0; }
+.muted { color: #666; font-size: 14px; }
+.msg { border-bottom: 1px solid #eee; padding: 8px 0; }
+.pill { display: inline-block; background: #e3f2fd; color: #0b3d5c; border-radius: 20px; padding: 2px 10px; font-size: 13px; font-weight: bold; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }
+#termsModal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 10; }
+#termsModal .box { background: #fff; max-width: 600px; margin: 8% auto; padding: 20px; border-radius: 10px; max-height: 75vh; overflow: auto; }
+#authBar { background: #e3f2fd; padding: 10px 16px; font-size: 14px; }
+table { width: 100%; border-collapse: collapse; }
+td, th { border-bottom: 1px solid #eee; padding: 8px 4px; text-align: left; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Learn To Pass With Us</h1>
+  <p>Driving lessons in a black 2007 VW Golf GTI &middot; Pupils &amp; Instructors</p>
+</header>
+<div id="authBar">Not signed in. Go to <b>Account</b> to sign up or log in, or try the demo pupil below.</div>
+<nav>
+  <button data-tab="home" class="active" onclick="showTab('home')">Home</button>
+  <button data-tab="book" onclick="showTab('book')">Book a Lesson</button>
+  <button data-tab="schedule" onclick="showTab('schedule')">My Schedule</button>
+  <button data-tab="messages" onclick="showTab('messages')">Messages</button>
+  <button data-tab="progress" onclick="showTab('progress')">Progress</button>
+  <button data-tab="licence" onclick="showTab('licence')">Licence</button>
+  <button data-tab="account" onclick="showTab('account')">Account</button>
+</nav>
+<main>
+
+<section id="home" class="active">
+  <div class="hero">
+    <h2>Learn to drive, with confidence</h2>
+    <p>Patient, friendly lessons with Mark. Book online, pay by card or cash, and track your progress lesson by lesson.</p>
+    <img src="https://placehold.co/800x600/0b3d5c/ffffff?text=Black+2007+VW+Golf+GTI" alt="Black 2007 VW Golf GTI — tuition car (likeness, replace with a real photo)">
+    <p class="muted">Tuition car: black 2007 VW Golf GTI. Photo is a likeness — replace with a real photo before going live.</p>
+    <p><span class="pill">1 hour — £38</span> <span class="pill">1.5 hours — £55</span> <span class="pill">2 hours — £70</span></p>
+    <button class="btn" onclick="showTab('book')">Book a lesson</button>
+    <button class="btn secondary" onclick="showTab('account')">Sign up / Log in</button>
+  </div>
+  <div class="card">
+    <h3>How it works</h3>
+    <ol>
+      <li>Sign up as a Pupil (or Instructor, with the instructor passcode).</li>
+      <li>Agree to the Terms &amp; Conditions when you first sign up.</li>
+      <li>Pick a date and time — availability is Mon–Sat, 08:00–18:00.</li>
+      <li>Pay by card (demo) or cash on the day, and add the lesson to your calendar.</li>
+    </ol>
+    <p class="note"><b>Demo note:</b> Wed 9 Dec 2026, 08:30–16:30 is blocked as a work shift, so the first bookable slot that day is 16:30. Live availability from Connecteam / Google Calendar is in the Vercel version.</p>
+  </div>
+</section>
+
+<section id="book">
+  <h2>Book a Lesson</h2>
+  <p id="bookStatus" class="muted"></p>
+  <form id="bookingForm" onsubmit="submitBooking(event)">
+    <label for="bkDate">Date</label>
+    <input type="date" id="bkDate" required>
+    <label for="bkTime">Start time</label>
+    <select id="bkTime" required></select>
+    <label for="bkDuration">Lesson length</label>
+    <select id="bkDuration" required>
+      <option value="1">1 hour — £38</option>
+      <option value="1.5">1.5 hours — £55</option>
+      <option value="2">2 hours — £70</option>
+    </select>
+    <label for="bkPickup">Pickup address / location</label>
+    <input type="text" id="bkPickup" placeholder="e.g. Home, Waterloo Square" required>
+    <label>Payment</label>
+    <label><input type="radio" name="pay" value="card" checked style="width:auto"> Card (demo — no money taken)</label>
+    <label><input type="radio" name="pay" value="cash" style="width:auto"> Cash on the day</label>
+    <div id="cardFields">
+      <label for="cardName">Name on card</label>
+      <input type="text" id="cardName" placeholder="Demo only">
+      <label for="cardNum">Card number</label>
+      <input type="text" id="cardNum" placeholder="Demo only — do not enter a real card">
+    </div>
+    <input type="hidden" id="editingId" value="">
+    <button class="btn" type="submit" id="bookBtn">Book lesson</button>
+    <button class="btn secondary" type="button" onclick="resetBookingForm()">Clear</button>
+  </form>
+  <div id="bookingResult"></div>
+</section>
+
+<section id="schedule">
+  <h2>My Schedule</h2>
+  <p class="muted">Booked lessons, in date order. Pupils see their own lessons; instructors see all lessons.</p>
+  <button class="btn secondary" onclick="renderSchedule()">Refresh</button>
+  <div id="scheduleList"></div>
+</section>
+
+<section id="messages">
+  <h2>Messages</h2>
+  <p class="muted">Message your instructor (pupils) or a pupil (instructors). Demo thread, stored in this browser only.</p>
+  <div id="msgPupilSelect"></div>
+  <div id="msgList"></div>
+  <form onsubmit="sendMessage(event)">
+    <label for="msgText">Your message</label>
+    <textarea id="msgText" rows="3" required></textarea>
+    <button class="btn" type="submit">Send</button>
+  </form>
+</section>
+
+<section id="progress">
+  <h2>Pupil Progress</h2>
+  <p class="muted">15 skills, scored 0–3 (0 = not started, 1 = introduced, 2 = developing, 3 = confident / test-ready). Instructors can update scores; pupils can view them.</p>
+  <div id="progressPupilSelect"></div>
+  <div id="progressList"></div>
+</section>
+
+<section id="licence">
+  <h2>Licence Details</h2>
+  <p>Upload your licence details and get your DVLA check code.</p>
+  <label for="licFile">Upload licence (photo / scan)</label>
+  <input type="file" id="licFile" onchange="uploadLicence(event)">
+  <p id="licStatus" class="muted">No licence file saved yet (demo: only the file name is stored).</p>
+  <p><a href="https://www.gov.uk/view-driving-licence" target="_blank" rel="noopener">Get your DVLA check code — GOV.UK: View or share your driving licence information</a></p>
+  <p class="muted">Use the check code to share your licence details with your instructor.</p>
+</section>
+
+<section id="account">
+  <h2>Account</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>Sign up</h3>
+      <form onsubmit="signup(event)">
+        <label for="suName">Full name</label><input id="suName" required>
+        <label for="suEmail">Email</label><input id="suEmail" type="email" required>
+        <label for="suPass">Password</label><input id="suPass" type="password" required>
+        <label for="suRole">I am a…</label>
+        <select id="suRole"><option value="pupil">Pupil</option><option value="instructor">Instructor</option></select>
+        <label for="suCode">Instructor passcode (instructors only)</label>
+        <input id="suCode" type="password" placeholder="Required for instructor sign-up">
+        <button class="btn" type="submit">Create account</button>
+      </form>
+      <p class="muted">Demo only: passwords are stored in plain text in this browser. Never do this on a live site.</p>
+    </div>
+    <div class="card">
+      <h3>Log in</h3>
+      <form onsubmit="login(event)">
+        <label for="liEmail">Email</label><input id="liEmail" type="email" required>
+        <label for="liPass">Password</label><input id="liPass" type="password" required>
+        <button class="btn" type="submit">Log in</button>
+      </form>
+      <button class="btn secondary" onclick="demoLogin()">Try demo pupil (no sign-up needed)</button>
+      <button class="btn secondary" onclick="googleDemo()">Continue with Google (demo)</button>
+      <button class="btn secondary" onclick="biometricDemo()">Sign in with biometrics (demo)</button>
+      <p class="muted">Google sign-in and biometrics are demo buttons here. Wire real Google / WebAuthn in the Vercel version.</p>
+      <div id="accountActions"></div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Terms &amp; Conditions</h3>
+    <p id="termsStatus" class="muted"></p>
+    <button class="btn secondary" onclick="openTerms()">Read Terms &amp; Conditions</button>
+  </div>
+</section>
+</main>
+
+<div id="termsModal"><div class="box">
+  <h2>Terms &amp; Conditions</h2>
+  <p><b>Demo terms — replace with your real terms before going live.</b></p>
+  <ul>
+    <li>Lessons are 1, 1.5 or 2 hours, at £38 / £55 / £70.</li>
+    <li>Payment is by card (demo) or cash on the day.</li>
+    <li>Please give at least 24 hours' notice to cancel or amend a lesson, or the lesson may still be charged.</li>
+    <li>Bring your provisional driving licence to every lesson.</li>
+    <li>Your instructor may cancel a lesson for safety, weather, or vehicle reasons, and will offer a new time.</li>
+  </ul>
+  <label><input type="checkbox" id="termsAgree" style="width:auto"> I have read and agree to the Terms &amp; Conditions</label><br>
+  <button class="btn" onclick="agreeTerms()">Agree &amp; continue</button>
+  <button class="btn secondary" onclick="closeTerms()">Close</button>
+</div></div>
+
+<script>
+// ============================================================
+// CONFIG — EDIT THESE VALUES
+// ============================================================
+// Instructor sign-up passcode. Replace "REPLACE_WITH_YOUR_CODE"
+// with your chosen code before sharing this file with anyone.
+// Do NOT put a real Stripe key, Google secret, or any other
+// secret in this file — this is a demo, and anything here is
+// visible to anyone who opens the file.
+const INSTRUCTOR_PASSCODE = "REPLACE_WITH_YOUR_CODE";
+
+// Lesson prices (£) — change these to your prices.
+const PRICES = { "1": 38, "1.5": 55, "2": 70 };
+
+// Demo availability: Mon–Sat, 08:00–18:00. Blocked work shift:
+const BLOCKED_SHIFTS = [
+  { date: "2026-12-09", start: "08:30", end: "16:30", label: "Work shift (Connecteam)" }
+];
+
+const SKILLS = ["Moving off and stopping","Clutch control","Steering","Mirrors and blind spots","Signals","Junctions","Roundabouts","Turn in the road","Reverse parking","Parallel parking","Bay parking","Dual carriageways","Motorways and high speed","Hazard perception","Independent driving"];
+
+// ============================================================
+// Storage helpers (localStorage demo store)
+// ============================================================
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch(e) { return d; } },
+  set(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
+};
+const getAccounts = () => store.get("ltpw_accounts", []);
+const getBookings = () => store.get("ltpw_bookings", []);
+const getMessages = () => store.get("ltpw_messages", []);
+const getProgress = () => store.get("ltpw_progress", {});
+const currentUser = () => store.get("ltpw_session", null);
+const uid = () => "id" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+function showTab(name) {
+  document.querySelectorAll("section").forEach(s => s.classList.remove("active"));
+  document.getElementById(name).classList.add("active");
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
+  if (name === "schedule") renderSchedule();
+  if (name === "messages") renderMessages();
+  if (name === "progress") renderProgress();
+  if (name === "book") updateBookStatus();
+  if (name === "account") updateAccountTab();
+  window.scrollTo(0, 0);
+}
+function refreshAuthBar() {
+  const u = currentUser();
+  document.getElementById("authBar").innerHTML = u
+    ? "Signed in as <b>" + escapeHtml(u.name) + "</b> (" + u.role + ", " + escapeHtml(u.email) + ") &nbsp; <button class='btn small secondary' onclick='logout()'>Log out</button>"
+    : "Not signed in. Go to <b>Account</b> to sign up or log in, or try the demo pupil below.";
+}
+function escapeHtml(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function toMins(t) { const [h, m] = t.split(":").map(Number); return h * 60 + m; }
+function addMins(t, mins) { const d = toMins(t) + mins; return String(Math.floor(d / 60)).padStart(2, "0") + ":" + String(d % 60).padStart(2, "0"); }
+function overlaps(aStart, aEnd, bStart, bEnd) { return toMins(aStart) < toMins(bEnd) && toMins(bStart) < toMins(aEnd); }
+
+// ---------- Auth ----------
+function signup(e) {
+  e.preventDefault();
+  const name = document.getElementById("suName").value.trim();
+  const email = document.getElementById("suEmail").value.trim().toLowerCase();
+  const pass = document.getElementById("suPass").value;
+  const role = document.getElementById("suRole").value;
+  const code = document.getElementById("suCode").value;
+  if (role === "instructor" && code !== INSTRUCTOR_PASSCODE) {
+    alert("Instructor sign-up needs the correct instructor passcode.");
+    return;
+  }
+  const accounts = getAccounts();
+  if (accounts.find(a => a.email === email)) { alert("An account with that email already exists. Please log in."); return; }
+  const user = { name, email, pass, role, termsAgreed: role !== "pupil" };
+  accounts.push(user); store.set("ltpw_accounts", accounts);
+  store.set("ltpw_session", user);
+  refreshAuthBar();
+  if (role === "pupil") { openTerms(); } else { alert("Instructor account created. Welcome, " + name + "!"); showTab("book"); }
+}
+function login(e) {
+  e.preventDefault();
+  const email = document.getElementById("liEmail").value.trim().toLowerCase();
+  const pass = document.getElementById("liPass").value;
+  const user = getAccounts().find(a => a.email === email && a.pass === pass);
+  if (!user) { alert("Email or password not recognised."); return; }
+  store.set("ltpw_session", user); refreshAuthBar();
+  if (user.role === "pupil" && !user.termsAgreed) openTerms(); else showTab("book");
+}
+function demoLogin() {
+  const accounts = getAccounts();
+  let user = accounts.find(a => a.email === "demo@pupil.example");
+  if (!user) { user = { name: "Demo Pupil", email: "demo@pupil.example", pass: "demo", role: "pupil", termsAgreed: false }; accounts.push(user); store.set("ltpw_accounts", accounts); }
+  store.set("ltpw_session", user); refreshAuthBar();
+  if (!user.termsAgreed) openTerms(); else showTab("book");
+}
+function googleDemo() { alert("Demo only: Google sign-in is not wired up in this single file. Use the Vercel version for real Google sign-in."); }
+function biometricDemo() { alert("Demo only: biometrics / passkeys are not wired up in this single file. Use the Vercel version for real WebAuthn."); }
+function logout() { localStorage.removeItem("ltpw_session"); refreshAuthBar(); showTab("home"); }
+function updateAccountTab() {
+  const u = currentUser();
+  document.getElementById("termsStatus").textContent = u
+    ? (u.termsAgreed ? "Terms agreed." : "Terms NOT yet agreed — pupils must agree before booking.")
+    : "Sign in to see your terms status.";
+  document.getElementById("accountActions").innerHTML = u
+    ? "<button class='btn danger' onclick='deleteAccount()'>Delete my account</button>"
+    : "";
+}
+function deleteAccount() {
+  const u = currentUser(); if (!u) return;
+  if (!confirm("Delete your account (" + u.email + ")? This cannot be undone in this demo.")) return;
+  if (!confirm("Are you sure? Your bookings and messages will also be removed.")) return;
+  store.set("ltpw_accounts", getAccounts().filter(a => a.email !== u.email));
+  store.set("ltpw_bookings", getBookings().filter(b => b.pupilEmail !== u.email));
+  store.set("ltpw_messages", getMessages().filter(m => m.from !== u.email && m.to !== u.email));
+  localStorage.removeItem("ltpw_session");
+  refreshAuthBar(); alert("Your account has been deleted."); showTab("home");
+}
+
+// ---------- Terms ----------
+function openTerms() { document.getElementById("termsModal").style.display = "block"; }
+function closeTerms() { document.getElementById("termsModal").style.display = "none"; }
+function agreeTerms() {
+  if (!document.getElementById("termsAgree").checked) { alert("Please tick the box to agree to the Terms & Conditions."); return; }
+  const u = currentUser(); if (u) {
+    const accounts = getAccounts().map(a => a.email === u.email ? { ...a, termsAgreed: true } : a);
+    store.set("ltpw_accounts", accounts); store.set("ltpw_session", { ...u, termsAgreed: true });
+  }
+  closeTerms(); refreshAuthBar(); alert("Thank you — terms agreed. You can now book a lesson."); showTab("book");
+}
+
+// ---------- Booking ----------
+function fillTimes() {
+  const sel = document.getElementById("bkTime");
+  sel.innerHTML = "";
+  for (let h = 8; h <= 17; h++) for (const m of [0, 30]) {
+    const t = String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0");
+    const o = document.createElement("option"); o.value = t; o.textContent = t; sel.appendChild(o);
+  }
+}
+function updateBookStatus() {
+  const u = currentUser();
+  document.getElementById("bookStatus").textContent = !u
+    ? "Please sign in first (Account tab, or try the demo pupil)."
+    : (u.role === "pupil" && !u.termsAgreed ? "Please agree to the Terms & Conditions first — tap Account, then Read Terms & Conditions." : "Booking as " + u.name + " (" + u.role + ").");
+}
+function submitBooking(e) {
+  e.preventDefault();
+  const u = currentUser();
+  if (!u) { alert("Please sign in first."); showTab("account"); return; }
+  if (u.role === "pupil" && !u.termsAgreed) { alert("Please agree to the Terms & Conditions first."); openTerms(); return; }
+  const date = document.getElementById("bkDate").value;
+  const start = document.getElementById("bkTime").value;
+  const dur = parseFloat(document.getElementById("bkDuration").value);
+  const pickup = document.getElementById("bkPickup").value.trim();
+  const pay = document.querySelector('input[name="pay"]:checked').value;
+  if (!date) return;
+  const day = new Date(date + "T12:00:00").getDay(); // 0 Sun, 6 Sat
+  if (day === 0) { alert("No lessons on Sundays. Please pick Monday–Saturday."); return; }
+  const end = addMins(start, dur * 60);
+  if (toMins(end) > 18 * 60) { alert("Lessons must finish by 18:00. Please pick an earlier start or shorter lesson."); return; }
+  const blocked = BLOCKED_SHIFTS.find(b => b.date === date && overlaps(start, end, b.start, b.end));
+  if (blocked) { alert("That time is blocked: " + blocked.label + " (" + blocked.start + "–" + blocked.end + "). The first free slot that day is " + blocked.end + "."); return; }
+  const editingId = document.getElementById("editingId").value;
+  const clash = getBookings().find(b => b.date === date && b.status === "Confirmed" && b.id !== editingId && overlaps(start, end, b.start, b.end));
+  if (clash) { alert("That slot is already booked. Please pick another time."); return; }
+  if (pay === "card") {
+    const cn = document.getElementById("cardNum").value.trim();
+    if (cn) alert("Demo only: no card payment was taken. Do not enter a real card number in this demo.");
+  }
+  const price = PRICES[String(dur)];
+  const bookings = getBookings();
+  if (editingId) {
+    const b = bookings.find(x => x.id === editingId);
+    if (b) Object.assign(b, { date, start, end, duration: dur, pickup, pay, price });
+  } else {
+    bookings.push({ id: uid(), pupil: u.name, pupilEmail: u.email, date, start, end, duration: dur, pickup, pay, price, status: "Confirmed" });
+  }
+  store.set("ltpw_bookings", bookings);
+  const saved = editingId ? bookings.find(x => x.id === editingId) : bookings[bookings.length - 1];
+  document.getElementById("editingId").value = "";
+  document.getElementById("bookBtn").textContent = "Book lesson";
+  document.getElementById("bookingResult").innerHTML =
+    "<div class='card'><h3>You're booked in</h3><p><b>" + escapeHtml(saved.date) + ", " + saved.start + "–" + saved.end + "</b> (" + saved.duration + " hour" + (saved.duration > 1 ? "s" : "") + ") — £" + saved.price + ", paid by " + (saved.pay === "cash" ? "cash on the day" : "card (demo)") + ".<br>Pickup: " + escapeHtml(saved.pickup) + "</p>" +
+    "<button class='btn small' onclick='downloadIcs(\"" + saved.id + "\")'>Download .ics for your calendar</button> " +
+    "<a class='btn small' target='_blank' rel='noopener' href='" + googleCalLink(saved) + "'>Add to Google Calendar</a></div>";
+  renderSchedule();
+}
+function resetBookingForm() { document.getElementById("bookingForm").reset(); document.getElementById("editingId").value = ""; document.getElementById("bookBtn").textContent = "Book lesson"; document.getElementById("bookingResult").innerHTML = ""; }
+function cancelBooking(id) {
+  if (!confirm("Cancel this lesson?")) return;
+  store.set("ltpw_bookings", getBookings().map(b => b.id === id ? { ...b, status: "Cancelled" } : b));
+  renderSchedule();
+}
+function amendBooking(id) {
+  const b = getBookings().find(x => x.id === id); if (!b) return;
+  showTab("book");
+  document.getElementById("bkDate").value = b.date;
+  document.getElementById("bkTime").value = b.start;
+  document.getElementById("bkDuration").value = String(b.duration);
+  document.getElementById("bkPickup").value = b.pickup;
+  document.getElementById("editingId").value = b.id;
+  document.getElementById("bookBtn").textContent = "Save amended lesson";
+}
+function renderSchedule() {
+  const u = currentUser();
+  const list = document.getElementById("scheduleList");
+  if (!u) { list.innerHTML = "<p>Please sign in to see your schedule.</p>"; return; }
+  const bookings = getBookings().filter(b => u.role === "instructor" || b.pupilEmail === u.email).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+  if (!bookings.length) { list.innerHTML = "<p>No lessons booked yet.</p>"; return; }
+  list.innerHTML = bookings.map(b => "<div class='card'><b>" + escapeHtml(b.date) + ", " + b.start + "–" + b.end + "</b> — " + escapeHtml(b.pupil) + " (" + b.duration + "h, £" + b.price + ", " + (b.pay === "cash" ? "cash" : "card (demo)") + ")<br>Pickup: " + escapeHtml(b.pickup) + " — <span class='pill'>" + b.status + "</span><br>" +
+    (b.status === "Confirmed" ? "<button class='btn small' onclick='amendBooking(\"" + b.id + "\")'>Amend</button><button class='btn small danger' onclick='cancelBooking(\"" + b.id + "\")'>Cancel</button>" : "") +
+    " <button class='btn small secondary' onclick='downloadIcs(\"" + b.id + "\")'>.ics</button> <a class='btn small secondary' target='_blank' rel='noopener' href='" + googleCalLink(b) + "'>Google Calendar</a></div>").join("");
+}
+function icsDate(date, time) { return date.replace(/-/g, "") + "T" + time.replace(":", "") + "00"; }
+function googleCalLink(b) {
+  const p = new URLSearchParams({ action: "TEMPLATE", text: "Driving lesson — Learn To Pass With Us", dates: icsDate(b.date, b.start) + "/" + icsDate(b.date, b.end), details: "Pickup: " + b.pickup + ". " + b.duration + " hour lesson.", location: b.pickup });
+  return "https://calendar.google.com/calendar/render?" + p.toString();
+}
+function downloadIcs(id) {
+  const b = getBookings().find(x => x.id === id); if (!b) return;
+  const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Learn To Pass With Us//EN", "BEGIN:VEVENT",
+    "UID:" + b.id + "@learntopasswithus", "DTSTART:" + icsDate(b.date, b.start), "DTEND:" + icsDate(b.date, b.end),
+    "SUMMARY:Driving lesson — Learn To Pass With Us", "DESCRIPTION:Pickup: " + b.pickup.replace(/\n/g, " "), "LOCATION:" + b.pickup.replace(/\n/g, " "),
+    "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+  const blob = new Blob([ics], { type: "text/calendar" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = "driving-lesson-" + b.date + ".ics"; a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+// ---------- Messages ----------
+function msgPartner() {
+  const u = currentUser(); if (!u) return null;
+  if (u.role === "instructor") {
+    const sel = document.getElementById("msgPupil"); return sel ? sel.value : null;
+  }
+  return "instructor";
+}
+function renderMessages() {
+  const u = currentUser();
+  const list = document.getElementById("msgList");
+  const selWrap = document.getElementById("msgPupilSelect");
+  if (!u) { list.innerHTML = "<p>Please sign in to message.</p>"; selWrap.innerHTML = ""; return; }
+  if (u.role === "instructor") {
+    const pupils = getAccounts().filter(a => a.role === "pupil");
+    selWrap.innerHTML = "<label>Message pupil</label><select id='msgPupil' onchange='renderMessages()'>" + pupils.map(p => "<option value='" + escapeHtml(p.email) + "'>" + escapeHtml(p.name) + " (" + escapeHtml(p.email) + ")</option>").join("") + "</select>";
+    if (!pupils.length) { list.innerHTML = "<p>No pupils yet.</p>"; return; }
+  } else { selWrap.innerHTML = "<p>Messaging your instructor.</p>"; }
+  const partner = msgPartner();
+  const msgs = getMessages().filter(m => (m.from === u.email && m.to === partner) || (m.from === partner && m.to === u.email) || (u.role === "pupil" && m.from === "instructor" && m.to === u.email) || (u.role === "instructor" && m.from === partner));
+  list.innerHTML = msgs.length ? msgs.map(m => "<div class='msg'><b>" + escapeHtml(m.from === u.email ? "You" : m.from) + "</b> <span class='muted'>" + escapeHtml(m.time) + "</span><br>" + escapeHtml(m.text) + "</div>").join("") : "<p>No messages yet — say hello.</p>";
+}
+function sendMessage(e) {
+  e.preventDefault();
+  const u = currentUser(); if (!u) { alert("Please sign in first."); return; }
+  const partner = msgPartner(); if (!partner) { alert("Choose a pupil to message."); return; }
+  const text = document.getElementById("msgText").value.trim(); if (!text) return;
+  const msgs = getMessages();
+  msgs.push({ from: u.email, to: partner, text, time: new Date().toLocaleString("en-GB") });
+  store.set("ltpw_messages", msgs);
+  document.getElementById("msgText").value = "";
+  renderMessages();
+}
+
+// ---------- Progress ----------
+function renderProgress() {
+  const u = currentUser();
+  const list = document.getElementById("progressList");
+  const selWrap = document.getElementById("progressPupilSelect");
+  if (!u) { list.innerHTML = "<p>Please sign in to see progress.</p>"; selWrap.innerHTML = ""; return; }
+  let pupilEmail = u.email;
+  if (u.role === "instructor") {
+    const pupils = getAccounts().filter(a => a.role === "pupil");
+    selWrap.innerHTML = "<label>Progress for pupil</label><select id='progPupil' onchange='renderProgress()'>" + pupils.map(p => "<option value='" + escapeHtml(p.email) + "'>" + escapeHtml(p.name) + "</option>").join("") + "</select>";
+    pupilEmail = document.getElementById("progPupil") ? document.getElementById("progPupil").value : (pupils[0] && pupils[0].email);
+    if (!pupilEmail) { list.innerHTML = "<p>No pupils yet.</p>"; return; }
+  } else { selWrap.innerHTML = "<p>Your progress, updated by your instructor.</p>"; }
+  const prog = getProgress()[pupilEmail] || {};
+  const editable = u.role === "instructor";
+  list.innerHTML = "<table><tr><th>Skill</th><th>Score (0–3)</th></tr>" + SKILLS.map((s, i) =>
+    "<tr><td>" + escapeHtml(s) + "</td><td>" + (editable
+      ? "<select onchange='setProgress(\"" + pupilEmail + "\"," + i + ",this.value)'><option value='0'" + (prog[i] == 0 ? " selected" : "") + ">0 — Not started</option><option value='1'" + (prog[i] == 1 ? " selected" : "") + ">1 — Introduced</option><option value='2'" + (prog[i] == 2 ? " selected" : "") + ">2 — Developing</option><option value='3'" + (prog[i] == 3 ? " selected" : "") + ">3 — Confident / test-ready</option></select>"
+      : "<b>" + (prog[i] ?? 0) + "</b> / 3") + "</td></tr>").join("") + "</table>";
+}
+function setProgress(pupilEmail, idx, val) {
+  const prog = getProgress(); prog[pupilEmail] = prog[pupilEmail] || {}; prog[pupilEmail][idx] = Number(val);
+  store.set("ltpw_progress", prog);
+}
+
+// ---------- Licence ----------
+function uploadLicence(e) {
+  const f = e.target.files[0]; if (!f) return;
+  const u = currentUser();
+  document.getElementById("licStatus").textContent = "Saved (demo): " + f.name + " — only the file name is stored in this demo, not the file itself.";
+  if (u) { const l = store.get("ltpw_licence", {}); l[u.email] = f.name; store.set("ltpw_licence", l); }
+}
+
+// ---------- Init ----------
+fillTimes();
+document.getElementById("bkDate").value = "2026-12-10";
+document.querySelectorAll('input[name="pay"]').forEach(r => r.addEventListener("change", () => {
+  document.getElementById("cardFields").style.display = document.querySelector('input[name="pay"]:checked').value === "card" ? "block" : "none";
+}));
+refreshAuthBar();
+updateAccountTab();
+</script>
+</body>
+</html>
