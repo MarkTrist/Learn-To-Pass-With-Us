@@ -10,7 +10,7 @@ export default function TermsPage() {
       <h2>3. Cancellation</h2>
       <p>Please give at least 48 hours&apos; notice to cancel or amend a lesson. Late cancellations may be charged.</p>
       <h2>4. Your data</h2>
-      <p>We use your details only to run your lessons — booking, messaging your instructor and tracking progress. You can delete your account at any time from Settings.</p>
+      <p>We use your details only to run your lessons — booking, messaging your instructor and tracking progress. You can delete your account at any time from Settings. See our <a href="/privacy">Privacy Policy</a> for full details.</p>
     </div>
   );
 }

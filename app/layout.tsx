@@ -22,6 +22,11 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <Link href="/login">Log in</Link>
         </header>
         <main>{children}</main>
+        <footer style={{ marginTop: 32, paddingTop: 16, borderTop: "1px solid #ddd" }}>
+          <p className="muted">
+            <Link href="/terms">Terms and Conditions</Link> · <Link href="/privacy">Privacy Policy</Link>
+          </p>
+        </footer>
       </body>
     </html>
   );
