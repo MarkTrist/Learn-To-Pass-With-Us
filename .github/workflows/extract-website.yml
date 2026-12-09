@@ -1,0 +1,37 @@
+name: Extract website zip
+on:
+  push:
+    paths:
+      - learn-to-pass-with-us-code.zip
+      - .github/workflows/extract-website.yml
+permissions:
+  contents: write
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Replace repository contents with zip contents
+        run: |
+          set -e
+          git config user.name "MarkTrist"
+          git config user.email "marktrist.adi@gmail.com"
+          find . -mindepth 1 -maxdepth 1 ! -name '.git' ! -name 'learn-to-pass-with-us-code.zip' -exec rm -rf {} +
+          unzip -o learn-to-pass-with-us-code.zip
+          rm -f learn-to-pass-with-us-code.zip
+          rm -rf __MACOSX
+          if [ ! -f package.json ]; then
+            for d in */; do
+              if [ -f "${d}package.json" ]; then
+                shopt -s dotglob
+                mv "${d}"* .
+                rmdir "${d}"
+              fi
+            done
+          fi
+          git add -A
+          git status --short
+          git commit -m "Update Learn To Pass With Us — Sundays, flat 30-minute gap (same-pupil back-to-back), theory/test dates, instructor licence/vision checks, £40/£60/£80 pricing"
+          git push
