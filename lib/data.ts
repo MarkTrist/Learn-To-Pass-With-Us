@@ -423,13 +423,15 @@ import type { InstructorStatus } from "./types";
 // Stored in Postgres so the value survives deploys and is the same
 // for every pupil who loads the site.
 
-/** Mark's current qualification. Defaults to "trainee" (DVSA trainee
- * licence) when nothing has been saved yet. */
+/** Mark's current qualification. Defaults to "free" (no trainee
+ * licence, lessons free while training) when nothing has been
+ * saved yet, or when the stored value is not recognised. */
 export async function getInstructorStatus(): Promise<InstructorStatus> {
   await ensureSchema();
   const { rows } = await sql`SELECT value FROM site_settings WHERE key = 'instructor_status'`;
   const value = rows[0]?.value as string | undefined;
-  return value === "adi" ? "adi" : "trainee";
+  if (value === "trainee" || value === "adi") return value;
+  return "free";
 }
 
 export async function setInstructorStatus(status: InstructorStatus): Promise<InstructorStatus> {

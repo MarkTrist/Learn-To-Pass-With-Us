@@ -178,14 +178,28 @@ async function seedDemoData() {
       ON CONFLICT (pupil_id, topic_key) DO NOTHING`;
   }
 
-  // Instructor qualification — Mark is a trainee driving
-  // instructor (DVSA trainee licence) until he passes Part 3 and
-  // becomes a fully qualified ADI. Seeded once only: ON CONFLICT
-  // DO NOTHING means a later change Mark makes on the settings
-  // page is never overwritten by a redeploy.
+  // Instructor qualification — Mark currently holds no trainee
+  // licence and teaches free of charge while training to become an
+  // ADI, so the starting value is "free" (see lib/types.ts).
+  // Seeded once only: ON CONFLICT DO NOTHING means a later change
+  // Mark makes on the settings page is never overwritten by a
+  // redeploy.
   await sql`
     INSERT INTO site_settings (key, value, updated_at)
-    VALUES ('instructor_status', 'trainee', now())
+    VALUES ('instructor_status', 'free', now())
+    ON CONFLICT (key) DO NOTHING`;
+  // One-time migration (Dec 2026): the first version of this
+  // setting seeded 'trainee', but Mark holds no pink licence yet.
+  // Move a stored 'trainee' to 'free' once; the marker key means
+  // this never runs again, so a 'trainee' Mark chooses later (when
+  // he does hold a licence) is never overwritten.
+  await sql`
+    UPDATE site_settings SET value = 'free', updated_at = now()
+    WHERE key = 'instructor_status' AND value = 'trainee'
+      AND NOT EXISTS (SELECT 1 FROM site_settings WHERE key = 'instructor_status_v2')`;
+  await sql`
+    INSERT INTO site_settings (key, value, updated_at)
+    VALUES ('instructor_status_v2', '1', now())
     ON CONFLICT (key) DO NOTHING`;
 }
 

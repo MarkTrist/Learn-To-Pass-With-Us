@@ -11,8 +11,14 @@ export default function SettingsPage() {
   useEffect(() => {
     fetch("/api/settings")
       .then((r) => r.json())
-      .then((d) => setStatus(d.instructorStatus === "adi" ? "adi" : "trainee"))
-      .catch(() => setStatus("trainee"));
+      .then((d) =>
+        setStatus(
+          d.instructorStatus === "trainee" || d.instructorStatus === "adi"
+            ? d.instructorStatus
+            : "free",
+        ),
+      )
+      .catch(() => setStatus("free"));
   }, []);
 
   async function saveStatus(next: InstructorStatus) {
@@ -28,7 +34,9 @@ export default function SettingsPage() {
       setStatusMessage(
         next === "adi"
           ? "Saved — the site now shows you as an Approved Driving Instructor (ADI)."
-          : "Saved — the site now shows you as a Trainee Driving Instructor.",
+          : next === "trainee"
+            ? "Saved — the site now shows you as a Trainee Driving Instructor."
+            : "Saved — the site now shows lessons as free while you train.",
       );
     } else {
       setStatusMessage(data.error || "Could not save the instructor status.");
@@ -48,16 +56,19 @@ export default function SettingsPage() {
       <h1>Settings</h1>
       <h2>Instructor status</h2>
       <p className="muted">
-        This is what pupils see on the home page. While you hold a DVSA trainee licence the site must describe you as a
-        “trainee driving instructor” — never “PDI” or “potential driving instructor” — and must not make it seem like
-        you&apos;re fully qualified. The day you pass Part 3, switch this to ADI and the home page will show you as an
-        Approved Driving Instructor instead. (Instructor only — in production this is restricted to the
-        signed-in instructor.)
+        This is what pupils see on the home page — move it forward as you qualify. Right now, with no trainee licence,
+        lessons are free while you train. If you take out a DVSA trainee licence, switch to “Trainee Driving
+        Instructor”: the site must describe you that way — never “PDI” or “potential driving instructor” — and must not
+        make it seem like you&apos;re fully qualified. The day you pass Part 3, switch to ADI. (Instructor only — in
+        production this is restricted to the signed-in instructor.)
       </p>
       {status === null ? (
         <p>Loading current status…</p>
       ) : (
         <p>
+          <button type="button" className={status === "free" ? "" : "secondary"} onClick={() => saveStatus("free")}>
+            Free lessons while training
+          </button>{" "}
           <button type="button" className={status === "trainee" ? "" : "secondary"} onClick={() => saveStatus("trainee")}>
             Trainee Driving Instructor
           </button>{" "}

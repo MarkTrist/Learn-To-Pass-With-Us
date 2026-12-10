@@ -1,12 +1,17 @@
 export type Role = "pupil" | "instructor";
 
-/** Mark's qualification: trainee driving instructor (DVSA trainee
- * licence, pink badge) or fully qualified approved driving
- * instructor (ADI, green badge). GOV.UK requires a trainee to be
- * described as a "trainee driving instructor" — never "PDI" or
- * "potential driving instructor". The value lives in the
- * site_settings table so Mark can flip it when he qualifies. */
-export type InstructorStatus = "trainee" | "adi";
+/** Mark's qualification, in three real stages:
+ * - "free": no trainee licence and not yet qualified — lessons are
+ *   given free of charge while Mark trains to become an ADI.
+ * - "trainee": DVSA trainee licence held (pink badge).
+ * - "adi": fully qualified approved driving instructor (ADI, green
+ *   badge).
+ * GOV.UK requires a trainee to be described as a "trainee driving
+ * instructor" — never "PDI" or "potential driving instructor".
+ * The value lives in the site_settings table so Mark can move it
+ * forward as he qualifies. The safe default is "free": the site
+ * must never claim a licence Mark does not hold. */
+export type InstructorStatus = "free" | "trainee" | "adi";
 
 export interface SavedAddress {
   label: string;
