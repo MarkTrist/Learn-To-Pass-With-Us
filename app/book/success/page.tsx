@@ -19,13 +19,42 @@ function SuccessContent() {
   const sessionId = params.get("session_id");
   const [result, setResult] = useState<VerifyResult | null>(null);
   const [loading, setLoading] = useState(true);
+  // True while the payment is confirmed but the lesson has not
+  // appeared yet — the webhook that creates the lesson usually
+  // lands within a few seconds of the pupil returning from
+  // checkout, but it can lag behind the redirect, so we keep
+  // checking instead of showing a one-off "not there yet".
+  const [confirming, setConfirming] = useState(false);
 
   useEffect(() => {
     if (!sessionId) { setLoading(false); return; }
-    fetch(`/api/stripe/verify?session_id=${encodeURIComponent(sessionId)}`)
-      .then((r) => r.json())
-      .then((d) => { setResult(d); setLoading(false); })
-      .catch(() => setLoading(false));
+    let cancelled = false;
+    let attempts = 0;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const check = () => {
+      fetch(`/api/stripe/verify?session_id=${encodeURIComponent(sessionId)}`)
+        .then((r) => r.json())
+        .then((d) => {
+          if (cancelled) return;
+          setResult(d);
+          setLoading(false);
+          // Stop on any terminal state: lesson found, an error,
+          // or the payment not completed. Otherwise the payment
+          // is confirmed and we are just waiting for the webhook
+          // to create the lesson — check again shortly.
+          const done = d?.lesson || d?.error || !d?.paid;
+          if (!done && attempts < 12) {
+            attempts += 1;
+            setConfirming(true);
+            timer = setTimeout(check, 2500);
+          } else {
+            setConfirming(false);
+          }
+        })
+        .catch(() => { if (!cancelled) setLoading(false); });
+    };
+    check();
+    return () => { cancelled = true; if (timer) clearTimeout(timer); };
   }, [sessionId]);
 
   if (!sessionId) {
@@ -79,7 +108,7 @@ function SuccessContent() {
           <p>Your lesson is being confirmed — it will appear on your dashboard in a moment:</p>
           <p><strong>{m.date} at {m.startTime}</strong> — {m.durationMinutes} minutes</p>
           <p>Pickup: {m.pickup}<br />Drop-off: {m.dropoff}</p>
-          <p className="muted">Stripe has confirmed the payment; the booking itself is saved as soon as Stripe&apos;s confirmation reaches the site (usually within a few seconds). If it still isn&apos;t on your dashboard in a few minutes, contact Mark.</p>
+          <p className="muted">{confirming ? "Still confirming — the booking usually appears within a few seconds, and this page will update when it does." : "Stripe has confirmed the payment; the booking itself is saved as soon as Stripe's confirmation reaches the site (usually within a few seconds). If it still isn't on your dashboard in a few minutes, contact Mark."}</p>
         </>
       )}
       <p><Link href="/dashboard">Go to your dashboard</Link> · <Link href="/schedule">View your schedule</Link></p>

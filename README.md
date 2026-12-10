@@ -125,7 +125,7 @@ npm run build                 # production build check
 | `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | For live card payments | `pk_test_…` / `pk_live_…`. |
 | `STRIPE_WEBHOOK_SECRET` | For card payments in production | Signing secret for the webhook endpoint (see "Stripe" below). Without it, webhook requests are accepted unverified — local dev only. |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | For Google sign-in | Google Cloud Console → OAuth 2.0 credentials. |
-| `NEXTAUTH_URL` | For Google sign-in | Your Vercel domain, e.g. `https://learn-to-pass-with-us-2.vercel.app`. |
+| `NEXTAUTH_URL` | For Google sign-in | Your Vercel domain, e.g. `https://learn-to-pass-with-us.vercel.app`. |
 | `NEXTAUTH_SECRET` | For Google sign-in | Random: `openssl rand -base64 32`. (Auth.js v5 also accepts `AUTH_SECRET`.) |
 | `GOOGLE_CALENDAR_ID` | For live availability | Calendar ID of the Connecteam calendar in Google Calendar. |
 | `GOOGLE_SERVICE_ACCOUNT_KEY` | For live availability + booked-lessons writes | Service-account JSON key as one single-line string; share the Connecteam calendar with it read-only ("See all event details") and the booked-lessons calendar with "Make changes to events". |
@@ -187,7 +187,7 @@ by this site.
    **OAuth client ID** (Web application).
 2. Add the Authorised redirect URI for each domain you use:
    `http://localhost:3000/api/auth/callback/google` and
-   `https://learn-to-pass-with-us-2.vercel.app/api/auth/callback/google`.
+   `https://learn-to-pass-with-us.vercel.app/api/auth/callback/google`.
 3. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `NEXTAUTH_URL`
    (your Vercel domain) and `NEXTAUTH_SECRET` (random,
    `openssl rand -base64 32`) in Vercel, then redeploy.

@@ -12,7 +12,28 @@ export default function DashboardPage() {
   const [amendDate, setAmendDate] = useState("");
   const [amendTime, setAmendTime] = useState("");
 
-  useEffect(() => { fetch("/api/bookings").then((r) => r.json()).then((d) => setLessons(d.lessons || [])); }, []);
+  useEffect(() => {
+    let stopped = false;
+    const load = () => fetch("/api/bookings").then((r) => r.json()).then((d) => { if (!stopped) setLessons(d.lessons || []); }).catch(() => {});
+    load();
+    // A lesson paid by card is created by Stripe's webhook, which
+    // can land a few seconds after the pupil returns from checkout
+    // — keep refreshing for the first 30 seconds so a just-paid
+    // lesson appears without the pupil having to reload, and
+    // refresh again whenever the tab is returned to.
+    const timer = setInterval(load, 5000);
+    const stopTimer = setTimeout(() => clearInterval(timer), 30000);
+    const onVisible = () => { if (document.visibilityState === "visible") load(); };
+    window.addEventListener("focus", onVisible);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      clearTimeout(stopTimer);
+      window.removeEventListener("focus", onVisible);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, []);
 
   async function cancel(id: string) {
     const res = await fetch("/api/bookings", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, status: "cancelled" }) });

@@ -10,7 +10,7 @@ import type { Role } from "./types";
  *   GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET — Google Cloud Console →
  *     OAuth 2.0 credentials (see README).
  *   NEXTAUTH_URL — the site's own URL, e.g.
- *     https://learn-to-pass-with-us-2.vercel.app
+ *     https://learn-to-pass-with-us.vercel.app
  *   NEXTAUTH_SECRET (or AUTH_SECRET) — random secret, e.g.
  *     `openssl rand -base64 32`. Required in production.
  *
