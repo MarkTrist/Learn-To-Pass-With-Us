@@ -1,0 +1,31 @@
+name: Temporary replace site code
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  replace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Replace repository contents from zip
+        run: |
+          set -e
+          test -f learn-to-pass-with-us-code.zip
+          rm -rf /tmp/newcode
+          mkdir -p /tmp/newcode
+          unzip -o learn-to-pass-with-us-code.zip -d /tmp/newcode
+          SRC=$(python3 -c "import os; d='/tmp/newcode'; items=os.listdir(d); print(os.path.join(d, items[0]) if len(items)==1 and os.path.isdir(os.path.join(d, items[0])) else d)")
+          echo "Source: $SRC"
+          ls -la "$SRC"
+          rsync -a --delete --exclude=.git --exclude=learn-to-pass-with-us-code.zip "$SRC"/ ./
+          rm -f learn-to-pass-with-us-code.zip .github/workflows/temp-replace.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          git commit -m "Add instructor status setting (trainee / ADI)" || echo "No changes to commit"
+          git push
