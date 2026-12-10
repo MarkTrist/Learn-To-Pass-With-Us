@@ -68,6 +68,7 @@ CREATE TABLE IF NOT EXISTS lessons (
   price_gbp INTEGER NOT NULL,
   notes TEXT,
   stripe_session_id TEXT UNIQUE,
+  google_event_id TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS lessons_date_idx ON lessons (date);
@@ -181,6 +182,9 @@ async function initSchema(): Promise<void> {
     );
   }
   await sql.query(CREATE_TABLES_SQL);
+  // Column added after the first Postgres deploy (booked-lessons
+  // calendar events) — existing databases gain it here.
+  await sql`ALTER TABLE lessons ADD COLUMN IF NOT EXISTS google_event_id TEXT`;
   await seedDemoData();
 }
 

@@ -1,6 +1,7 @@
 import type { AvailabilitySlot, Lesson } from "./types";
 import { getLessons } from "./data";
 import { estimateTravelMinutes, MAX_TRAVEL_MINUTES } from "./travel";
+import { fetchWorkShifts, isLiveCalendarConfigured } from "./google-calendar";
 
 /**
  * Availability — Mark's rules, set 2026-12-09.
@@ -43,11 +44,13 @@ import { estimateTravelMinutes, MAX_TRAVEL_MINUTES } from "./travel";
  * its transaction with the lessons read there, so the check and
  * the insert see exactly the same data (see lib/bookings.ts).
  *
- * Google Calendar wiring (see README.md): set GOOGLE_CALENDAR_ID and
- * GOOGLE_SERVICE_ACCOUNT_KEY, then replace getWorkShifts() below with
- * a Google Calendar events.list call for the next 14 days. Until
- * then the demo shifts below (Mark's real Connecteam rota, as known
- * on 2026-12-09) are used, so the booking page always works.
+ * Google Calendar wiring (see README.md "Google Calendar /
+ * Connecteam"): when GOOGLE_CALENDAR_ID and
+ * GOOGLE_SERVICE_ACCOUNT_KEY are set, getWorkShifts() reads Mark's
+ * real Connecteam rota live from Google Calendar (lib/google-
+ * calendar.ts). Until then the demo shifts below (Mark's real
+ * Connecteam rota, as known on 2026-12-09) are used, so the booking
+ * page always works.
  */
 
 export const TEACHING_START_MINUTES = 7 * 60; // 07:00
@@ -73,9 +76,28 @@ export function getDemoWorkShifts(): WorkShift[] {
   ];
 }
 
-export function getWorkShifts(): WorkShift[] {
-  // Live wiring point: fetch Google Calendar events here when
-  // GOOGLE_CALENDAR_ID is set. Until then, use the demo rota.
+export async function getWorkShifts(startDate?: string, endDate?: string): Promise<WorkShift[]> {
+  // Live: read Mark's real Connecteam rota from Google Calendar
+  // when GOOGLE_CALENDAR_ID + GOOGLE_SERVICE_ACCOUNT_KEY are set
+  // (see lib/google-calendar.ts). The date range defaults to the
+  // next 14 days. If the live read fails (e.g. Google is briefly
+  // unreachable), fall back to the demo rota and log a warning
+  // rather than breaking the whole booking page — but the demo rota
+  // only covers the dates below, so a stale fallback is visible in
+  // the availability source (see /api/availability).
+  if (isLiveCalendarConfigured()) {
+    const today = new Date().toISOString().slice(0, 10);
+    const start = startDate ?? today;
+    const end = endDate ?? dateAddDays(today, 13);
+    try {
+      return await fetchWorkShifts(start, end);
+    } catch (err) {
+      console.warn(
+        "[availability] Live Connecteam calendar read failed, using demo rota fallback:",
+        err instanceof Error ? err.message : err,
+      );
+    }
+  }
   return getDemoWorkShifts();
 }
 
@@ -188,10 +210,12 @@ export function checkSlot(
 
 export async function getAvailability(days = 14, opts: AvailabilityOptions = {}): Promise<AvailabilitySlot[]> {
   const duration = opts.durationMinutes || 60;
-  const shifts = getWorkShifts();
+  const today = new Date();
+  const startIso = today.toISOString().slice(0, 10);
+  const endIso = dateAddDays(startIso, days - 1);
+  const shifts = await getWorkShifts(startIso, endIso);
   const allLessons = opts.lessons ?? (await getLessons());
   const slots: AvailabilitySlot[] = [];
-  const today = new Date();
   for (let d = 0; d < days; d++) {
     const date = new Date(today);
     date.setDate(today.getDate() + d);

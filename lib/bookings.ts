@@ -4,9 +4,11 @@ import {
   getUserById,
   insertLessonTx,
   listBookedLessonsForDateTx,
+  updateLesson,
 } from "./data";
 import { runInTransaction } from "./db";
 import { checkSlot, getWorkShifts, shiftsForDate, toMinutes } from "./availability";
+import { createBookedLessonEvent, isBookedLessonsConfigured } from "./google-calendar";
 import { getPriceGbp } from "./pricing";
 import type { Lesson } from "./types";
 
@@ -54,16 +56,27 @@ export async function createBookedLesson(
 
   // Idempotency for Stripe: if this Checkout session already made
   // a lesson (e.g. Stripe retried the webhook), return it instead
-  // of creating a second one.
+  // of creating a second one. If that lesson never got its
+  // booked-lessons calendar event (e.g. the write failed the first
+  // time), try again now — best-effort, never a failed booking.
   if (stripeSessionId) {
     const existing = await findLessonByStripeSessionId(stripeSessionId);
-    if (existing) return { lesson: existing };
+    if (existing) {
+      const synced = await syncLessonToCalendar(existing);
+      return { lesson: synced ?? existing };
+    }
   }
 
   const pupilUser = await getUserById(pupil);
   const priceGbp = await getPriceGbp(pupil, duration);
 
-  return runInTransaction(async (client) => {
+  // Work shifts for the day are read BEFORE the transaction, so the
+  // advisory lock below is not held during a Google Calendar call.
+  // (getWorkShifts falls back to the demo rota if the live read
+  // fails — see lib/availability.ts.)
+  const dayShifts = shiftsForDate(date, await getWorkShifts(date, date));
+
+  const result = await runInTransaction(async (client) => {
     // Serialise bookings for this date: while this transaction
     // runs, no other booking for the same date can check or insert.
     await client.sql`SELECT pg_advisory_xact_lock(hashtext(${date}))`;
@@ -74,7 +87,6 @@ export async function createBookedLesson(
     // transaction — so the check sees any booking that committed
     // just before this one.
     const dayLessons = await listBookedLessonsForDateTx(client, date);
-    const dayShifts = shiftsForDate(date, getWorkShifts());
     const check = checkSlot(toMinutes(startTime), duration, dayLessons, dayShifts, {
       durationMinutes: duration,
       pickup,
@@ -116,8 +128,37 @@ export async function createBookedLesson(
       }
       return { error: "That slot is not available.", status: 409 };
     }
-    // Production: also create the event on BOOKED_LESSONS_CALENDAR_ID
-    // via the Google Calendar API here (see README).
     return { lesson: inserted };
   });
+
+  if ("error" in result) return result;
+
+  // AFTER the transaction commits: write the lesson to the
+  // booked-lessons Google Calendar (best-effort — a failed write
+  // is logged, never a failed booking). The Stripe webhook uses
+  // this same function, so paid lessons get calendar events too.
+  const synced = await syncLessonToCalendar(result.lesson);
+  return { lesson: synced ?? result.lesson };
+}
+
+/**
+ * Best-effort: create the booked-lessons calendar event for a
+ * lesson and store the Google event id on it. Returns the lesson
+ * with googleEventId set, or null when nothing was written (live
+ * calendar not configured, or the write failed — logged, never
+ * thrown, so a booking is never lost to a calendar problem).
+ */
+export async function syncLessonToCalendar(lesson: Lesson): Promise<Lesson | null> {
+  if (lesson.googleEventId || !isBookedLessonsConfigured()) return null;
+  try {
+    const eventId = await createBookedLessonEvent(lesson);
+    const updated = await updateLesson(lesson.id, { googleEventId: eventId });
+    return updated ?? { ...lesson, googleEventId: eventId };
+  } catch (err) {
+    console.warn(
+      `[bookings] Could not write lesson ${lesson.id} to the booked-lessons calendar (booking itself is unaffected):`,
+      err instanceof Error ? err.message : err,
+    );
+    return null;
+  }
 }

@@ -8,7 +8,10 @@ deploy on Vercel. No real secrets, keys or personal data are in this repo.
 > progress, licence and account-deletion flows work with demo data
 > stored in Vercel Postgres. Stripe Checkout and Google sign-in are
 > now wired live (they need real keys in Vercel — see below); live
-> Google Calendar is still a placeholder — see "What still needs real keys" below.
+> Google Calendar (Connecteam rota + booked-lessons calendar) is now
+> wired in code too — it needs the three calendar env vars in Vercel
+> and the calendar sharing done (see "Google Calendar / Connecteam"
+> below), and falls back to the demo rota without them.
 
 ## What's included
 
@@ -125,7 +128,7 @@ npm run build                 # production build check
 | `NEXTAUTH_URL` | For Google sign-in | Your Vercel domain, e.g. `https://learn-to-pass-with-us-2.vercel.app`. |
 | `NEXTAUTH_SECRET` | For Google sign-in | Random: `openssl rand -base64 32`. (Auth.js v5 also accepts `AUTH_SECRET`.) |
 | `GOOGLE_CALENDAR_ID` | For live availability | Calendar ID of the Connecteam calendar in Google Calendar. |
-| `GOOGLE_SERVICE_ACCOUNT_KEY` | For live availability (API) | Service-account key; share the calendar with it read-only. |
+| `GOOGLE_SERVICE_ACCOUNT_KEY` | For live availability + booked-lessons writes | Service-account JSON key as one single-line string; share the Connecteam calendar with it read-only ("See all event details") and the booked-lessons calendar with "Make changes to events". |
 | `BOOKED_LESSONS_CALENDAR_ID` | For the booked-lessons calendar | Calendar ID of a separate calendar, e.g. "Learn To Pass With Us — Booked Lessons". |
 | `POSTGRES_URL` | For production data | Added automatically by the Vercel Postgres integration (Storage → Create Database). The schema is created on first request — see "Database" below. |
 
@@ -197,46 +200,78 @@ by this site.
 
 Mark is in full-time employment as a coach driver. His work rota is in
 **Connecteam**, which he subscribes to in Google Calendar. That calendar
-is the source of truth for when he is *not* free to teach.
+is the source of truth for when he is *not* free to teach, and the site
+reads it live (`lib/google-calendar.ts` → `fetchWorkShifts()`, called
+by `getWorkShifts()` in `lib/availability.ts`) for the next 14 days.
+The 1-hour buffer either side of each shift, the flat 30-minute gap
+(different pupils) and the travel-time check in that file already apply
+to whatever shifts are returned. Booked lessons are already layered on
+top in that file.
 
 **To wire it live:**
 
-1. In Google Calendar, open **Settings → the Connecteam calendar** and
+1. In Google Cloud Console, enable the **Google Calendar API** for the
+   "Learn To Pass With Us" project (the same project as the Google
+   sign-in credentials): APIs & Services → Library → Google Calendar
+   API → Enable.
+2. In the same project, create a **service account**: IAM & Admin →
+   Service Accounts → Create. No role is needed on the project itself
+   — access comes from sharing the calendars with it (step 4). Then
+   open the service account → Keys → Add key → JSON, and download it.
+3. Set `GOOGLE_SERVICE_ACCOUNT_KEY` in Vercel to the **whole JSON key
+   pasted as one single-line string** (see `.env.example`). It is a
+   credential — never commit it.
+4. In Google Calendar, share the Connecteam calendar with the service
+   account's email (`...@....iam.gserviceaccount.com`) with
+   **"See all event details"** (read-only). Sharing must be done from
+   the Google account that owns the calendar subscription
+   (`mark.trist1981@gmail.com`).
+5. In Google Calendar, open **Settings → the Connecteam calendar** and
    copy its **Calendar ID** (it looks like an email address, often
-   ending `@import.calendar.google.com`).
-2. Set `GOOGLE_CALENDAR_ID` to that ID in Vercel.
-3. For API access, create a Google Cloud **service account**, share the
-   Connecteam calendar with that service account's email (read-only),
-   and set `GOOGLE_SERVICE_ACCOUNT_KEY`.
-4. In `lib/availability.ts`, replace `getWorkShifts()`'s demo rota
-   with a Google Calendar `events.list` call for the next 14 days
-   (use the `googleapis` package). The 1-hour buffer either side of
-   each shift, the flat 30-minute gap (different pupils) and the travel-time check
-   in that file already apply to whatever shifts are returned.
-   Booked lessons are already layered on top in that file.
-5. Until then, the site uses the **demo fallback**: Seven days a week, 07:00–18:00
-   (30-minute start grid), with Mark's real Connecteam shifts blocked
-   plus 1 hour either side — e.g. 2026-12-09 08:30–16:30 leaves no
-   1-hour+ lesson slot that day, by design — and any booked lesson
-   blocked, with the flat 30-minute gap (different pupils) and travel rules applied. The booking
-   page labels this as demo availability.
-6. Travel time: replace `estimateTravelMinutes()` in `lib/travel.ts`
+   ending `@import.calendar.google.com`). Set `GOOGLE_CALENDAR_ID` to
+   that ID in Vercel, then redeploy.
+6. Until the three env vars are set, the site uses the **demo
+   fallback**: Seven days a week, 07:00–18:00 (30-minute start grid),
+   with Mark's real Connecteam shifts blocked plus 1 hour either side
+   — e.g. 2026-12-09 08:30–16:30 leaves no 1-hour+ lesson slot that
+   day, by design — and any booked lesson blocked, with the flat
+   30-minute gap (different pupils) and travel rules applied. The
+   booking page labels this as demo availability. If the live read
+   fails at runtime (e.g. Google is briefly unreachable), the site
+   logs a warning and falls back to the demo rota rather than
+   breaking the booking page.
+7. Travel time: replace `estimateTravelMinutes()` in `lib/travel.ts`
    with a routing-API call (previous lesson's drop-off → next
    lesson's pickup). The 30-minute maximum is `MAX_TRAVEL_MINUTES`.
 
 ## Booked-lessons calendar (separate calendar)
 
-Booked lessons should also appear on their own Google Calendar so Mark
-can see them at a glance, separate from his work rota:
+Every booked lesson is also written to its own Google Calendar so Mark
+can see lessons at a glance, separate from his work rota. This is live
+in the code — no placeholder left:
 
 1. In Google Calendar, create a new calendar called
-   **"Learn To Pass With Us — Booked Lessons"**.
-2. Copy its Calendar ID and set `BOOKED_LESSONS_CALENDAR_ID` in Vercel.
-3. In `app/api/bookings/route.ts` (see the comment in `POST`), create
-   the event on that calendar via the Google Calendar API when a lesson
-   is booked, and update / delete it in `PATCH` when a lesson is amended
-   or cancelled. Pupils still get their own .ics / Google Calendar link
-   per lesson.
+   **"Learn To Pass With Us — Booked Lessons"** (from the account
+   that will own it).
+2. Share it with the same service account email as above, this time
+   with **"Make changes to events"** (the site needs to add, amend
+   and delete events on it).
+3. Copy its Calendar ID and set `BOOKED_LESSONS_CALENDAR_ID` in
+   Vercel, alongside `GOOGLE_SERVICE_ACCOUNT_KEY`, then redeploy.
+4. What happens: when a lesson is booked — cash via
+   `POST /api/bookings` or card via the Stripe webhook (both go
+   through `createBookedLesson()` in `lib/bookings.ts`) — the site
+   creates an event "Driving lesson — {pupil name}" with pickup,
+   drop-off, price and payment method, and stores the Google event id
+   on the lesson (`google_event_id`). Amending a lesson updates its
+   event; cancelling deletes it (`PATCH /api/bookings`). If a lesson
+   was booked before live writing was set up (or a write failed), the
+   next amend — or a Stripe webhook retry — creates the missing event.
+5. Calendar writes are **best-effort**: if the write fails (bad
+   sharing, Google down), the failure is logged and the booking still
+   succeeds — a lesson is never lost to a calendar problem. Without
+   the env vars set, no events are written at all. Pupils still get
+   their own .ics / Google Calendar link per lesson.
 
 ## Database — Vercel Postgres
 

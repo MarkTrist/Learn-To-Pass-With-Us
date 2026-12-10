@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAvailability } from "../../../lib/availability";
+import { isLiveCalendarConfigured } from "../../../lib/google-calendar";
 
 /**
  * GET /api/availability?duration=60&pickup=...&dropoff=...&pupilId=...
@@ -15,6 +16,8 @@ export async function GET(req: Request) {
   const dropoff = url.searchParams.get("dropoff") || undefined;
   const pupilId = url.searchParams.get("pupilId") || undefined;
   const slots = await getAvailability(14, { durationMinutes: duration, pickup, dropoff, pupilId });
-  const live = Boolean(process.env.GOOGLE_CALENDAR_ID);
+  // "google-calendar" only when the live rota is actually being
+  // read; otherwise the demo rota fallback (see lib/availability.ts).
+  const live = isLiveCalendarConfigured();
   return NextResponse.json({ slots, source: live ? "google-calendar" : "demo-fallback", durationMinutes: duration });
 }

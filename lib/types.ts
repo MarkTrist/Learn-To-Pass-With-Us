@@ -68,6 +68,10 @@ export interface Lesson {
    * Used by the Stripe webhook to avoid creating the same lesson
    * twice if Stripe retries the webhook. */
   stripeSessionId?: string;
+  /** Google Calendar event id of this lesson on the booked-lessons
+   * calendar (BOOKED_LESSONS_CALENDAR_ID), when live calendar
+   * writing is configured — see lib/google-calendar.ts. */
+  googleEventId?: string;
   createdAt: string;
 }
 

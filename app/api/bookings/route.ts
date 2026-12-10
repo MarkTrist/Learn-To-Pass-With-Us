@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { getLessonById, getLessons, updateLesson } from "../../../lib/data";
 import { getAvailability } from "../../../lib/availability";
 import { getPriceGbp } from "../../../lib/pricing";
-import { createBookedLesson } from "../../../lib/bookings";
+import { createBookedLesson, syncLessonToCalendar } from "../../../lib/bookings";
+import { deleteBookedLessonEvent, isBookedLessonsConfigured, updateBookedLessonEvent } from "../../../lib/google-calendar";
 import type { Lesson } from "../../../lib/types";
 
 /** GET /api/bookings — list booked lessons (demo: all lessons). */
@@ -75,6 +76,30 @@ export async function PATCH(req: Request) {
   if (status) patch.status = status;
   const updated = await updateLesson(id, patch);
   if (!updated) return NextResponse.json({ error: "Lesson not found." }, { status: 404 });
+
+  // Keep the booked-lessons Google Calendar in step — best-effort,
+  // never a failed amend/cancel. Cancelling deletes the event;
+  // amending updates it (or creates it if the lesson never got one,
+  // e.g. it was booked before live calendar writing was set up).
+  if (isBookedLessonsConfigured()) {
+    try {
+      if (status === "cancelled") {
+        if (existing.googleEventId) await deleteBookedLessonEvent(existing.googleEventId);
+      } else if (date || startTime || durationMinutes || pickup || dropoff) {
+        if (updated.googleEventId) {
+          await updateBookedLessonEvent(updated.googleEventId, updated);
+        } else {
+          await syncLessonToCalendar(updated);
+        }
+      }
+    } catch (err) {
+      console.warn(
+        `[bookings] Could not sync lesson ${id} to the booked-lessons calendar (amend/cancel itself succeeded):`,
+        err instanceof Error ? err.message : err,
+      );
+    }
+  }
+
   const lessons = await getLessons();
   return NextResponse.json({ lesson: updated, lessons: lessons.filter((l) => l.status === "booked") });
 }
