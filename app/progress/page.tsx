@@ -1,5 +1,9 @@
 import { progress } from "../../lib/data";
 
+// Progress changes after lessons, so render fresh on each request
+// instead of being prerendered once at build time.
+export const dynamic = "force-dynamic";
+
 const labels = ["Not started", "Introduced", "Practising", "Ready for test"];
 
 /**

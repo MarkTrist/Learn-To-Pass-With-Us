@@ -1,6 +1,10 @@
 import { lessons } from "../../lib/data";
 import AddToCalendar from "../../components/AddToCalendar";
 
+// Lessons change on every booking, so this page must render fresh on
+// each request instead of being prerendered once at build time.
+export const dynamic = "force-dynamic";
+
 export default function SchedulePage() {
   const upcoming = lessons.filter((l) => l.status === "booked").sort((a, b) => `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`));
   return (
