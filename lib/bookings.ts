@@ -9,6 +9,7 @@ import {
 import { runInTransaction } from "./db";
 import { checkSlot, getWorkShifts, shiftsForDate, toMinutes } from "./availability";
 import { createBookedLessonEvent, isBookedLessonsConfigured } from "./google-calendar";
+import { getInstructorStatus } from "./data";
 import { getPriceGbp } from "./pricing";
 import type { Lesson } from "./types";
 
@@ -38,7 +39,7 @@ export interface BookingInput {
   durationMinutes?: number;
   pickup?: string;
   dropoff?: string;
-  paymentMethod?: "stripe" | "cash";
+  paymentMethod?: "stripe" | "cash" | "free";
   pupilId?: string;
   /** Stripe Checkout session id, when the lesson was paid by card. */
   stripeSessionId?: string;
@@ -47,12 +48,25 @@ export interface BookingInput {
 export async function createBookedLesson(
   input: BookingInput,
 ): Promise<{ lesson: Lesson } | { error: string; status: number }> {
-  const { date, startTime, pickup, dropoff, paymentMethod, stripeSessionId } = input;
+  const { date, startTime, pickup, dropoff, stripeSessionId } = input;
   if (!date || !startTime || !pickup || !dropoff) {
     return { error: "Date, start time, pickup address and drop-off address are all required.", status: 400 };
   }
   const duration = [60, 90, 120].includes(Number(input.durationMinutes)) ? Number(input.durationMinutes) : 60;
-  const pupil = input.pupilId || "pupil-1";
+  // Bookings belong to a real pupil — the book page sends the
+  // signed-in pupil's id. There is no anonymous fallback: every
+  // booking used to be created for the demo pupil ("pupil-1").
+  const pupil = input.pupilId;
+  if (!pupil) {
+    return { error: "Please log in as a pupil to book a lesson.", status: 401 };
+  }
+  // FREE LESSONS: while the instructor status is "free", no payment
+  // is taken at all — the lesson is created with payment "free" and
+  // price £0, whatever payment method the request asked for. A card
+  // payment is never started for a free lesson (the Stripe checkout
+  // route refuses it too).
+  const isFree = (await getInstructorStatus()) === "free";
+  const paymentMethod = isFree ? "free" : input.paymentMethod;
 
   // Idempotency for Stripe: if this Checkout session already made
   // a lesson (e.g. Stripe retried the webhook), return it instead
@@ -68,6 +82,9 @@ export async function createBookedLesson(
   }
 
   const pupilUser = await getUserById(pupil);
+  if (!pupilUser || pupilUser.role !== "pupil") {
+    return { error: "Please log in as a pupil to book a lesson.", status: 401 };
+  }
   const priceGbp = await getPriceGbp(pupil, duration);
 
   // Work shifts for the day are read BEFORE the transaction, so the
@@ -111,8 +128,8 @@ export async function createBookedLesson(
       pickup,
       dropoff,
       status: "booked",
-      paymentMethod: paymentMethod === "cash" ? "cash" : "stripe",
-      paymentStatus: paymentMethod === "cash" ? "cash-due" : "paid",
+      paymentMethod: paymentMethod === "cash" ? "cash" : paymentMethod === "free" ? "free" : "stripe",
+      paymentStatus: paymentMethod === "cash" ? "cash-due" : paymentMethod === "free" ? "free" : "paid",
       priceGbp,
       stripeSessionId: stripeSessionId || undefined,
       createdAt: new Date().toISOString(),

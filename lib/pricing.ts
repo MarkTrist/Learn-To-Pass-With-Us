@@ -1,4 +1,5 @@
 import { getPupilPrices as getPupilPricesDb, setPupilPriceDb } from "./data";
+import { getInstructorStatus } from "./data";
 
 /**
  * Pricing — standard prices, plus per-pupil custom prices.
@@ -14,6 +15,14 @@ import { getPupilPrices as getPupilPricesDb, setPupilPriceDb } from "./data";
  *
  * Custom prices live in Postgres (pupil_prices table, lib/data.ts),
  * so they survive deploys and are shared by every server copy.
+ *
+ * FREE LESSONS: while the instructor status is "free" (Mark trains
+ * to become an ADI and holds no trainee licence yet), every lesson
+ * costs £0 — no card payment, no cash due. The price functions
+ * return 0 in that case, so the booking flow, the dashboard and the
+ * calendar event all agree that the lesson is free. Custom prices
+ * are kept in the database and apply again once the status moves
+ * to trainee or ADI.
  */
 export const STANDARD_PRICES: Record<number, number> = {
   60: 40,
@@ -34,6 +43,7 @@ export function standardPrice(durationMinutes: number): number {
 }
 
 export async function getPriceGbp(pupilId: string | undefined, durationMinutes: number): Promise<number> {
+  if ((await getInstructorStatus()) === "free") return 0;
   if (pupilId) {
     const custom = (await getPupilPricesDb(pupilId))[durationMinutes];
     if (typeof custom === "number" && custom >= 0) return custom;
@@ -42,6 +52,9 @@ export async function getPriceGbp(pupilId: string | undefined, durationMinutes: 
 }
 
 export async function getPupilPrices(pupilId: string): Promise<Record<number, number>> {
+  if ((await getInstructorStatus()) === "free") {
+    return { 60: 0, 90: 0, 120: 0 };
+  }
   const custom = await getPupilPricesDb(pupilId);
   return {
     60: custom[60] ?? STANDARD_PRICES[60],

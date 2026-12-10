@@ -25,7 +25,14 @@ export default function SchedulePage() {
   const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
-    fetch("/api/bookings")
+    // Pupils see only their own lessons; the instructor sees all.
+    const session = (() => {
+      try { return JSON.parse(localStorage.getItem("ltpwu-demo-session") || "null"); } catch { return null; }
+    })();
+    const q = session?.id
+      ? `?pupilId=${encodeURIComponent(session.id)}&role=${encodeURIComponent(session.role || "")}`
+      : "";
+    fetch(`/api/bookings${q}`)
       .then((r) => {
         if (!r.ok) throw new Error("Could not load the schedule.");
         return r.json();
@@ -42,7 +49,7 @@ export default function SchedulePage() {
   return (
     <div>
       <h1>Schedule</h1>
-      <p className="muted">Booked lessons, in date order. Instructors see all pupils; pupils see their own lessons (enforced in the API in production).</p>
+      <p className="muted">Booked lessons, in date order. Instructors see all pupils; pupils see their own lessons.</p>
       {loading && <p className="card">Loading schedule…</p>}
       {!loading && loadError && <p className="card">The schedule could not be loaded right now — the database is not reachable. Please try again in a moment.</p>}
       {!loading && !loadError && upcoming.length === 0 && <p>No lessons booked yet.</p>}
@@ -50,7 +57,7 @@ export default function SchedulePage() {
         <div key={lesson.id} className="card">
           <h2>{lesson.date} at {lesson.startTime} — {lesson.durationMinutes} minutes</h2>
           <p>Pupil: {lesson.pupilName} · Pickup: {lesson.pickup}</p>
-          <p>Payment: {lesson.paymentMethod === "cash" ? "Cash due on the day" : "Paid by card"} · £{lesson.priceGbp}</p>
+          <p>Payment: {lesson.paymentMethod === "free" ? "Free — no payment" : `${lesson.paymentMethod === "cash" ? "Cash due on the day" : "Paid by card"} · £${lesson.priceGbp}`}</p>
           {lesson.notes && <p className="muted">{lesson.notes}</p>}
           <AddToCalendar lesson={lesson} />
         </div>

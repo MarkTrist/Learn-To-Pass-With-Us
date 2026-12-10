@@ -25,6 +25,7 @@ export function SignupForm({ role }: { role: Role }) {
   const isPupil = role === "pupil";
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [passcode, setPasscode] = useState("");
   const [homeAddress, setHomeAddress] = useState("");
   const [altLabel, setAltLabel] = useState("");
@@ -38,7 +39,7 @@ export function SignupForm({ role }: { role: Role }) {
     const res = await fetch("/api/auth/signup", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, email, role, passcode: !isPupil ? passcode : undefined, homeAddress: isPupil ? homeAddress : undefined, savedAddresses }),
+      body: JSON.stringify({ name, email, password, role, passcode: !isPupil ? passcode : undefined, homeAddress: isPupil ? homeAddress : undefined, savedAddresses }),
     });
     const data = await res.json();
     if (!res.ok) {
@@ -64,6 +65,8 @@ export function SignupForm({ role }: { role: Role }) {
         <input value={name} onChange={(e) => setName(e.target.value)} required />
         <label>Email</label>
         <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        <label>Password (at least 8 characters)</label>
+        <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} autoComplete="new-password" />
         {isPupil && (
           <>
             <label>Full home address</label>
@@ -111,6 +114,7 @@ export function SignupForm({ role }: { role: Role }) {
 export function LoginForm({ role }: { role: Role }) {
   const isPupil = role === "pupil";
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
   const [wrongRole, setWrongRole] = useState(false);
 
@@ -121,7 +125,7 @@ export function LoginForm({ role }: { role: Role }) {
     const res = await fetch("/api/auth/signup", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, name: "Returning user", role, loginOnly: true }),
+      body: JSON.stringify({ email, password, name: "Returning user", role, loginOnly: true }),
     });
     const data = await res.json();
     if (!res.ok) { setMessage(data.error || "Login failed."); return; }
@@ -143,6 +147,8 @@ export function LoginForm({ role }: { role: Role }) {
       <form onSubmit={submit}>
         <label>Email</label>
         <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        <label>Password</label>
+        <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" />
         <button type="submit">Log in</button>
       </form>
       <p>
@@ -155,12 +161,9 @@ export function LoginForm({ role }: { role: Role }) {
           Continue with Google
         </button>
       </p>
-      {isPupil && <p className="muted">Tip: use the demo pupil email pupil@example.com to try it.</p>}
+      {isPupil && <p className="muted">Accounts created with Google sign in with Google instead — use the button above.</p>}
       {!isPupil && (
-        <>
-          <p className="muted">Tip: use the demo instructor email instructor@learntopasswithus.example to try it.</p>
-          <p className="muted">Google sign-in keeps the role already on your account — instructors who signed up with the passcode can use Google with the same email.</p>
-        </>
+        <p className="muted">Google sign-in keeps the role already on your account — instructors who signed up with the passcode can use Google with the same email.</p>
       )}
       {message && <p>{message}</p>}
       {wrongRole && (

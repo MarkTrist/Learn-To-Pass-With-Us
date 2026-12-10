@@ -35,7 +35,12 @@ export default function LicencePage() {
   const [role, setRole] = useState<string>("");
 
   async function load() {
-    const d = await fetch("/api/pupil").then((r) => r.json());
+    let pupilId = "";
+    try {
+      const session = JSON.parse(localStorage.getItem("ltpwu-demo-session") || "{}");
+      pupilId = session.id || "";
+    } catch { /* no demo session */ }
+    const d = await fetch(`/api/pupil${pupilId ? `?pupilId=${encodeURIComponent(pupilId)}` : ""}`).then((r) => r.json());
     if (d.pupil) {
       setPupil(d.pupil);
       setPassDate(d.pupil.theoryPassDate || "");

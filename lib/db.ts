@@ -1,6 +1,5 @@
 import { sql, db } from "@vercel/postgres";
 import type { VercelPoolClient } from "@vercel/postgres";
-import { SEED_PROGRESS_LEVELS } from "./progress";
 
 /**
  * Database — Vercel Postgres.
@@ -122,61 +121,30 @@ CREATE TABLE IF NOT EXISTS site_settings (
 `;
 
 /**
- * Demo seed data — the same demo pupil, instructor, lesson,
- * message and progress levels the old in-memory store had.
- * Idempotent: every insert is ON CONFLICT DO NOTHING, so running
- * it again (new deploy, new server instance) changes nothing.
+ * Seed data — the instructor account only. The demo pupil, demo
+ * lesson, demo message and demo progress levels used to be seeded
+ * here too; they were removed when the site went live for real
+ * pupils (Dec 2026), because a real pupil must never see a "Demo
+ * Pupil" lesson on their schedule. Idempotent: every insert is
+ * ON CONFLICT DO NOTHING, so running it again (new deploy, new
+ * server instance) changes nothing.
  */
 async function seedDemoData() {
-  // Demo instructor (Mark) and demo pupil — same ids, emails and
-  // roles as the old in-memory store. No passwords: the demo login
-  // is email-only and Google sign-in creates users (see lib/auth.ts).
+  // The instructor (Mark). The email is his real driving-school
+  // Google address, so signing in with Google finds this account
+  // and keeps the instructor role (see lib/auth.ts) instead of
+  // creating a second, pupil, account for the same email.
   await sql`
     INSERT INTO users (id, name, email, role, created_at)
-    VALUES ('instructor-1', 'Mark', 'instructor@learntopasswithus.example', 'instructor', now())
+    VALUES ('instructor-1', 'Mark', 'marktrist.adi@gmail.com', 'instructor', now())
     ON CONFLICT (id) DO NOTHING`;
+  // One-time migration (Dec 2026): the instructor row used to carry
+  // a placeholder address (instructor@learntopasswithus.example).
+  // Point it at Mark's real address so Google sign-in lands on the
+  // instructor account.
   await sql`
-    INSERT INTO users (id, name, email, role, terms_accepted_at, licence_status, home_address, saved_addresses, created_at)
-    VALUES (
-      'pupil-1', 'Demo Pupil', 'pupil@example.com', 'pupil', now(), 'not-started',
-      '12 Example Street, Bognor Regis PO21 1AA',
-      ${JSON.stringify([
-        { label: "Home", address: "12 Example Street, Bognor Regis PO21 1AA" },
-        { label: "College", address: "Chichester College, Westgate Fields, Chichester PO19 1SB" },
-      ])}::jsonb,
-      now()
-    )
-    ON CONFLICT (id) DO NOTHING`;
-
-  // Seeded lesson: 2026-12-10 10:00–11:00, £40, cash due.
-  await sql`
-    INSERT INTO lessons (id, pupil_id, pupil_name, instructor_id, date, start_time, duration_minutes, pickup, dropoff, status, payment_method, payment_status, price_gbp, notes, created_at)
-    VALUES (
-      'lesson-1', 'pupil-1', 'Demo Pupil', 'instructor-1', '2026-12-10', '10:00', 60,
-      '12 Example Street, Bognor Regis PO21 1AA',
-      'Chichester College, Westgate Fields, Chichester PO19 1SB',
-      'booked', 'cash', 'cash-due', 40,
-      'First lesson — controls and moving off.', now()
-    )
-    ON CONFLICT (id) DO NOTHING`;
-
-  // Seeded welcome message.
-  await sql`
-    INSERT INTO messages (id, thread_id, from_id, from_name, to_id, body, created_at)
-    VALUES (
-      'msg-1', 'pupil-1__instructor-1', 'instructor-1', 'Mark', 'pupil-1',
-      'Hi — looking forward to your lesson on Wednesday. Please bring your provisional licence.', now()
-    )
-    ON CONFLICT (id) DO NOTHING`;
-
-  // Seeded progress for the demo pupil — the levels from Mark's
-  // screenshots (see lib/progress.ts SEED_PROGRESS_LEVELS).
-  for (const [topicKey, level] of Object.entries(SEED_PROGRESS_LEVELS)) {
-    await sql`
-      INSERT INTO progress (pupil_id, topic_key, level, updated_at)
-      VALUES ('pupil-1', ${topicKey}, ${level}, now())
-      ON CONFLICT (pupil_id, topic_key) DO NOTHING`;
-  }
+    UPDATE users SET email = 'marktrist.adi@gmail.com'
+    WHERE id = 'instructor-1' AND email = 'instructor@learntopasswithus.example'`;
 
   // Instructor qualification — Mark currently holds no trainee
   // licence and teaches free of charge while training to become an

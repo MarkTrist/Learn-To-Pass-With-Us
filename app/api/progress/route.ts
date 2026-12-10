@@ -22,7 +22,8 @@ import { PROGRESS_SECTIONS, levelLabel, sectionPercentage } from "../../../lib/p
  */
 export async function GET(req: Request) {
   try {
-    const pupilId = new URL(req.url).searchParams.get("pupilId") || "pupil-1";
+    const pupilId = new URL(req.url).searchParams.get("pupilId");
+    if (!pupilId) return NextResponse.json({ error: "pupilId is required." }, { status: 400 });
     const pupil = await getUserById(pupilId);
     if (!pupil) return NextResponse.json({ error: "Pupil not found." }, { status: 404 });
     const rows = await getProgress(pupilId);

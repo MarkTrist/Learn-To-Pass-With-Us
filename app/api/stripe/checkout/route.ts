@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { getPriceGbp } from "../../../../lib/pricing";
+import { getInstructorStatus, getUserById } from "../../../../lib/data";
 
 /**
  * POST /api/stripe/checkout — create a real Stripe Checkout session.
@@ -37,9 +38,25 @@ export async function POST(req: Request) {
   if (!date || !startTime || !pickup || !dropoff) {
     return NextResponse.json({ error: "Date, start time, pickup address and drop-off address are all required." }, { status: 400 });
   }
+  // Free lessons are never paid for: while the instructor status is
+  // "free", refuse to start a Checkout session — the book page books
+  // the lesson directly with payment "free" instead. Stripe also
+  // rejects a £0 session, so this guard is needed as well as the
+  // one on the book page.
+  if ((await getInstructorStatus()) === "free") {
+    return NextResponse.json({ error: "Lessons are currently free — no payment is needed. Book the lesson directly instead of paying by card." }, { status: 400 });
+  }
+  // Bookings belong to a real pupil — no anonymous fallback.
+  const pupilUser = pupilId ? await getUserById(pupilId) : undefined;
+  if (!pupilUser || pupilUser.role !== "pupil") {
+    return NextResponse.json({ error: "Please log in as a pupil to book a lesson." }, { status: 401 });
+  }
   const duration = [60, 90, 120].includes(Number(body.durationMinutes)) ? Number(body.durationMinutes) : 60;
-  const pupil = pupilId || "pupil-1";
+  const pupil = pupilUser.id;
   const priceGbp = await getPriceGbp(pupil, duration);
+  if (priceGbp <= 0) {
+    return NextResponse.json({ error: "Lessons are currently free — no payment is needed." }, { status: 400 });
+  }
 
   // Base URL for Stripe's redirect back to this site: NEXTAUTH_URL
   // in production (your Vercel domain), otherwise this request's origin.

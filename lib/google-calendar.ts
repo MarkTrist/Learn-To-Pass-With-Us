@@ -2,6 +2,7 @@ import { google } from "googleapis";
 import type { calendar_v3 } from "googleapis";
 import type { Lesson } from "./types";
 import type { WorkShift } from "./availability";
+import { getInstructorStatus } from "./data";
 
 /**
  * Live Google Calendars — Connecteam rota (read) and the booked-lessons
@@ -165,7 +166,13 @@ function addMinutes(date: string, startTime: string, durationMinutes: number): {
   };
 }
 
-function lessonEventBody(lesson: Lesson): calendar_v3.Schema$Event {
+/**
+ * Build the calendar event for a lesson. When the instructor status is
+ * "free" (lessons free while Mark trains, no trainee licence held) the
+ * event says so instead of showing a price — a pupil must never see a
+ * charge for a lesson that is free.
+ */
+async function lessonEventBody(lesson: Lesson): Promise<calendar_v3.Schema$Event> {
   // dateTime with no offset + timeZone means "local time in London"
   // — the lesson's date/startTime are already London wall-clock
   // times, so they are passed through unchanged (no UTC conversion,
@@ -173,13 +180,25 @@ function lessonEventBody(lesson: Lesson): calendar_v3.Schema$Event {
   const end = addMinutes(lesson.date, lesson.startTime, lesson.durationMinutes);
   const payment =
     lesson.paymentMethod === "cash" ? "Cash due on the day" : "Paid by card";
+  let status: string;
+  try {
+    status = await getInstructorStatus();
+  } catch {
+    // Best-effort calendar write: if the status read fails, fall back
+    // to showing the stored price rather than failing the booking.
+    status = "adi";
+  }
+  const priceLine =
+    status === "free"
+      ? "Price: Free — no payment taken while your instructor trains"
+      : `Price: £${lesson.priceGbp} — ${payment}`;
   return {
     summary: `Driving lesson — ${lesson.pupilName}`,
     description:
       `Pupil: ${lesson.pupilName}\n` +
       `Pickup: ${lesson.pickup}\n` +
       `Drop-off: ${lesson.dropoff || lesson.pickup}\n` +
-      `Price: £${lesson.priceGbp} — ${payment}` +
+      priceLine +
       (lesson.notes ? `\nNotes: ${lesson.notes}` : ""),
     start: { dateTime: `${lesson.date}T${lesson.startTime}:00`, timeZone: LONDON_TZ },
     end: { dateTime: `${end.date}T${end.time}:00`, timeZone: LONDON_TZ },
@@ -202,7 +221,7 @@ export async function createBookedLessonEvent(lesson: Lesson): Promise<string> {
   }
   let res;
   try {
-    res = await calendar.events.insert({ calendarId, requestBody: lessonEventBody(lesson) });
+    res = await calendar.events.insert({ calendarId, requestBody: await lessonEventBody(lesson) });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     throw new Error(`Google Calendar events.insert failed for calendar ${calendarId}: ${message}`);
@@ -224,7 +243,7 @@ export async function updateBookedLessonEvent(googleEventId: string, lesson: Les
     await calendar.events.update({
       calendarId,
       eventId: googleEventId,
-      requestBody: lessonEventBody(lesson),
+      requestBody: await lessonEventBody(lesson),
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

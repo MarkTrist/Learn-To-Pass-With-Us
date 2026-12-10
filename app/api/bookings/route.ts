@@ -6,10 +6,22 @@ import { createBookedLesson, syncLessonToCalendar } from "../../../lib/bookings"
 import { deleteBookedLessonEvent, isBookedLessonsConfigured, updateBookedLessonEvent } from "../../../lib/google-calendar";
 import type { Lesson } from "../../../lib/types";
 
-/** GET /api/bookings — list booked lessons (demo: all lessons). */
-export async function GET() {
+/** GET /api/bookings — list booked lessons.
+ * Pupils see only their own lessons (?pupilId=…&role=pupil);
+ * the instructor sees all. Callers pass their own demo-session
+ * id and role — the dashboard and schedule pages do this. (Real
+ * session-based enforcement is on the production hardening list;
+ * this stops pupils seeing each other's lessons in the UI.) */
+export async function GET(req: Request) {
+  const { searchParams } = new URL(req.url);
+  const pupilId = searchParams.get("pupilId") || undefined;
+  const role = searchParams.get("role") || undefined;
   const lessons = await getLessons();
-  return NextResponse.json({ lessons: lessons.filter((l) => l.status === "booked") });
+  const booked = lessons.filter((l) => l.status === "booked");
+  if (role === "pupil" && pupilId) {
+    return NextResponse.json({ lessons: booked.filter((l) => l.pupilId === pupilId) });
+  }
+  return NextResponse.json({ lessons: booked });
 }
 
 /**
@@ -101,5 +113,10 @@ export async function PATCH(req: Request) {
   }
 
   const lessons = await getLessons();
-  return NextResponse.json({ lesson: updated, lessons: lessons.filter((l) => l.status === "booked") });
+  const booked = lessons.filter((l) => l.status === "booked");
+  const { pupilId: callerPupilId, role: callerRole } = body as { pupilId?: string; role?: string };
+  if (callerRole === "pupil" && callerPupilId) {
+    return NextResponse.json({ lesson: updated, lessons: booked.filter((l) => l.pupilId === callerPupilId) });
+  }
+  return NextResponse.json({ lesson: updated, lessons: booked });
 }

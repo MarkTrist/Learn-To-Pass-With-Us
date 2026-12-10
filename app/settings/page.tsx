@@ -45,7 +45,9 @@ export default function SettingsPage() {
 
   async function deleteAccount() {
     if (!confirm("Delete your account? This removes your profile and lessons and cannot be undone.")) return;
-    const res = await fetch("/api/account", { method: "DELETE" });
+    let userId = "";
+    try { userId = JSON.parse(localStorage.getItem("ltpwu-demo-session") || "{}")?.id || ""; } catch {}
+    const res = await fetch("/api/account", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId }) });
     const data = await res.json();
     setMessage(res.ok ? "Account deleted (demo). You have been signed out." : (data.error || "Could not delete account."));
     try { localStorage.removeItem("ltpwu-demo-session"); } catch {}

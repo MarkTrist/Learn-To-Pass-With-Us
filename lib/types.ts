@@ -54,8 +54,8 @@ export interface User {
 }
 
 export type LessonStatus = "booked" | "cancelled" | "completed";
-export type PaymentMethod = "stripe" | "cash";
-export type PaymentStatus = "paid" | "cash-due" | "refunded";
+export type PaymentMethod = "stripe" | "cash" | "free";
+export type PaymentStatus = "paid" | "cash-due" | "refunded" | "free";
 
 export interface Lesson {
   id: string;

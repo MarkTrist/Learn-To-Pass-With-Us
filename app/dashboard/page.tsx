@@ -14,7 +14,15 @@ export default function DashboardPage() {
 
   useEffect(() => {
     let stopped = false;
-    const load = () => fetch("/api/bookings").then((r) => r.json()).then((d) => { if (!stopped) setLessons(d.lessons || []); }).catch(() => {});
+    // Pupils see only their own lessons; the instructor sees all.
+    // The signed-in user comes from the demo session in localStorage.
+    const session = (() => {
+      try { return JSON.parse(localStorage.getItem("ltpwu-demo-session") || "null"); } catch { return null; }
+    })();
+    const q = session?.id
+      ? `?pupilId=${encodeURIComponent(session.id)}&role=${encodeURIComponent(session.role || "")}`
+      : "";
+    const load = () => fetch(`/api/bookings${q}`).then((r) => r.json()).then((d) => { if (!stopped) setLessons(d.lessons || []); }).catch(() => {});
     load();
     // A lesson paid by card is created by Stripe's webhook, which
     // can land a few seconds after the pupil returns from checkout
@@ -36,7 +44,10 @@ export default function DashboardPage() {
   }, []);
 
   async function cancel(id: string) {
-    const res = await fetch("/api/bookings", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, status: "cancelled" }) });
+    const session = (() => {
+      try { return JSON.parse(localStorage.getItem("ltpwu-demo-session") || "null"); } catch { return null; }
+    })();
+    const res = await fetch("/api/bookings", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, status: "cancelled", pupilId: session?.id, role: session?.role }) });
     const data = await res.json();
     if (res.ok) { setLessons(data.lessons || lessons.filter((l) => l.id !== id)); setMessage("Lesson cancelled."); }
     else setMessage(data.error || "Could not cancel.");
@@ -51,7 +62,10 @@ export default function DashboardPage() {
 
   async function saveAmend(id: string) {
     if (!amendDate || !amendTime) return;
-    const res = await fetch("/api/bookings", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, date: amendDate, startTime: amendTime }) });
+    const session = (() => {
+      try { return JSON.parse(localStorage.getItem("ltpwu-demo-session") || "null"); } catch { return null; }
+    })();
+    const res = await fetch("/api/bookings", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, date: amendDate, startTime: amendTime, pupilId: session?.id, role: session?.role }) });
     const data = await res.json();
     if (res.ok) { setLessons(data.lessons || []); setMessage("Lesson amended."); setAmendingId(null); }
     else setMessage(data.error || "Could not amend.");
@@ -66,7 +80,7 @@ export default function DashboardPage() {
       {lessons.map((lesson) => (
         <div key={lesson.id} className="card">
           <h2>{lesson.date} at {lesson.startTime} — {lesson.durationMinutes} min — {lesson.status}</h2>
-          <p>Pupil: {lesson.pupilName} · Pickup: {lesson.pickup}{lesson.dropoff ? ` · Drop-off: ${lesson.dropoff}` : ""} · £{lesson.priceGbp} · {lesson.paymentMethod === "cash" ? "Cash due" : "Paid by card"}</p>
+          <p>Pupil: {lesson.pupilName} · Pickup: {lesson.pickup}{lesson.dropoff ? ` · Drop-off: ${lesson.dropoff}` : ""} · {lesson.paymentMethod === "free" ? "Free — no payment" : `£${lesson.priceGbp} · ${lesson.paymentMethod === "cash" ? "Cash due" : "Paid by card"}`}</p>
           <AddToCalendar lesson={lesson} />
           {amendingId === lesson.id ? (
             <p style={{ marginTop: 12 }}>

@@ -4,10 +4,12 @@ import type { User } from "../../../lib/types";
 import { theoryExpiryDate, theoryExpired, daysUntilTheoryExpiry } from "../../../lib/theory";
 
 /**
- * GET /api/pupil — the demo pupil's record, with the computed
- * theory expiry date. In production, take the pupil id from the
- * Auth.js session (a pupil sees only their own record; an
- * instructor sees their pupils).
+ * GET /api/pupil?pupilId=… — one pupil's record, with the computed
+ * theory expiry date. A pupil sees only their own record (the
+ * licence page passes the signed-in pupil's id); an instructor
+ * passes the pupil they are looking at. There is no default pupil
+ * any more — the demo pupil the old code fell back to is gone.
+ * In production, take the pupil id from the Auth.js session.
  *
  * PATCH /api/pupil — update the pupil's theory / test / checks.
  * Body: { pupilId?, theoryPassDate?, drivingTestDateTime?,
@@ -31,9 +33,11 @@ function withTheory(pupil: User) {
   };
 }
 
-export async function GET() {
+export async function GET(req: Request) {
+  const pupilId = new URL(req.url).searchParams.get("pupilId");
+  if (!pupilId) return NextResponse.json({ error: "pupilId is required." }, { status: 400 });
   const users = await getUsers();
-  const pupil = users.find((u) => u.role === "pupil");
+  const pupil = users.find((u) => u.id === pupilId && u.role === "pupil");
   if (!pupil) return NextResponse.json({ error: "No pupil found." }, { status: 404 });
   return NextResponse.json({ pupil: withTheory(pupil) });
 }
@@ -49,8 +53,7 @@ export async function PATCH(req: Request) {
     checkedBy?: string;
   };
   const users = await getUsers();
-  const pupil = users.find((u) => u.id === (pupilId || "pupil-1") && u.role === "pupil")
-    || users.find((u) => u.role === "pupil");
+  const pupil = users.find((u) => u.id === pupilId && u.role === "pupil");
   if (!pupil) return NextResponse.json({ error: "Pupil not found." }, { status: 404 });
 
   const patch: Parameters<typeof updateUser>[1] = {};

@@ -29,10 +29,14 @@ export interface ProgressSectionView {
  * stores (see app/login/page.tsx).
  */
 export default function ProgressClient({
+  pupilId,
+  instructorId,
   pupilName,
   sections: initialSections,
   loadError,
 }: {
+  pupilId: string;
+  instructorId?: string;
   pupilName: string;
   sections: ProgressSectionView[];
   loadError: boolean;
@@ -40,6 +44,10 @@ export default function ProgressClient({
   const [sections, setSections] = useState<ProgressSectionView[]>(initialSections);
   const [isInstructor, setIsInstructor] = useState(false);
   const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    setSections(initialSections);
+  }, [initialSections]);
 
   useEffect(() => {
     try {
@@ -70,12 +78,12 @@ export default function ProgressClient({
       const res = await fetch("/api/progress", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pupilId: "pupil-1", topicKey, level, instructorId: "instructor-1" }),
+        body: JSON.stringify({ pupilId, topicKey, level, instructorId: instructorId || "instructor-1" }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Could not save.");
       // Refresh percentages from the server (they are computed there).
-      const fresh = await fetch("/api/progress").then((r) => r.json());
+      const fresh = await fetch(`/api/progress?pupilId=${encodeURIComponent(pupilId)}`).then((r) => r.json());
       if (fresh.sections) setSections(fresh.sections);
     } catch (err) {
       setSections(previous);

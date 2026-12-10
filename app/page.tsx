@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import TermsModal from "../components/TermsModal";
 import InstructorStatus from "../components/InstructorStatus";
+import PricesSection from "../components/PricesSection";
 
 export default function Home() {
   return (
@@ -26,10 +27,7 @@ export default function Home() {
         <div className="card"><h2>Track your progress</h2><p>Your instructor updates your progress after every lesson, so you can see what&apos;s next.</p></div>
         <div className="card"><h2>Message your instructor</h2><p>Ask questions and confirm pickups in one place.</p></div>
       </section>
-      <section className="card">
-        <h2>Prices</h2>
-        <p>1 hour £40 · 1.5 hours £60 · 2 hours £80. Lessons run 7am–6pm. Your instructor may set a different price for you — that price is applied when you book.</p>
-      </section>
+      <PricesSection />
       <section className="card">
         <h2>How it works</h2>
         <ol>
