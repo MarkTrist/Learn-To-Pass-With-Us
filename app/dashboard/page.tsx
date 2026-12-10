@@ -8,6 +8,9 @@ import AddToCalendar from "../../components/AddToCalendar";
 export default function DashboardPage() {
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [message, setMessage] = useState("");
+  const [amendingId, setAmendingId] = useState<string | null>(null);
+  const [amendDate, setAmendDate] = useState("");
+  const [amendTime, setAmendTime] = useState("");
 
   useEffect(() => { fetch("/api/bookings").then((r) => r.json()).then((d) => setLessons(d.lessons || [])); }, []);
 
@@ -18,13 +21,18 @@ export default function DashboardPage() {
     else setMessage(data.error || "Could not cancel.");
   }
 
-  async function amend(id: string) {
-    const date = prompt("New date (YYYY-MM-DD)?", "2026-12-10");
-    const startTime = prompt("New start time (HH:MM)?", "10:00");
-    if (!date || !startTime) return;
-    const res = await fetch("/api/bookings", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, date, startTime }) });
+  function startAmend(lesson: Lesson) {
+    setAmendingId(lesson.id);
+    setAmendDate(lesson.date);
+    setAmendTime(lesson.startTime);
+    setMessage("");
+  }
+
+  async function saveAmend(id: string) {
+    if (!amendDate || !amendTime) return;
+    const res = await fetch("/api/bookings", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, date: amendDate, startTime: amendTime }) });
     const data = await res.json();
-    if (res.ok) { setLessons(data.lessons || []); setMessage("Lesson amended."); }
+    if (res.ok) { setLessons(data.lessons || []); setMessage("Lesson amended."); setAmendingId(null); }
     else setMessage(data.error || "Could not amend.");
   }
 
@@ -39,10 +47,19 @@ export default function DashboardPage() {
           <h2>{lesson.date} at {lesson.startTime} — {lesson.durationMinutes} min — {lesson.status}</h2>
           <p>Pupil: {lesson.pupilName} · Pickup: {lesson.pickup}{lesson.dropoff ? ` · Drop-off: ${lesson.dropoff}` : ""} · £{lesson.priceGbp} · {lesson.paymentMethod === "cash" ? "Cash due" : "Paid by card"}</p>
           <AddToCalendar lesson={lesson} />
-          <p style={{ marginTop: 12 }}>
-            <button type="button" className="secondary" onClick={() => amend(lesson.id)}>Amend</button>{" "}
-            <button type="button" className="danger" onClick={() => cancel(lesson.id)}>Cancel lesson</button>
-          </p>
+          {amendingId === lesson.id ? (
+            <p style={{ marginTop: 12 }}>
+              <label>New date <input type="date" value={amendDate} onChange={(e) => setAmendDate(e.target.value)} /></label>{" "}
+              <label>New time <input type="time" value={amendTime} onChange={(e) => setAmendTime(e.target.value)} /></label>{" "}
+              <button type="button" className="secondary" onClick={() => saveAmend(lesson.id)}>Save new time</button>{" "}
+              <button type="button" onClick={() => setAmendingId(null)}>Cancel</button>
+            </p>
+          ) : (
+            <p style={{ marginTop: 12 }}>
+              <button type="button" className="secondary" onClick={() => startAmend(lesson)}>Amend</button>{" "}
+              <button type="button" className="danger" onClick={() => cancel(lesson.id)}>Cancel lesson</button>
+            </p>
+          )}
         </div>
       ))}
     </div>
