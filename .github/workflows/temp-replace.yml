@@ -1,0 +1,37 @@
+name: Temporary replace repo contents
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  replace:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@v4
+      - name: Extract uploaded zip
+        run: |
+          ls -la
+          test -f learn-to-pass-with-us-code.zip
+          mkdir -p /tmp/newcode
+          unzip -o learn-to-pass-with-us-code.zip -d /tmp/newcode
+          ls -la /tmp/newcode
+      - name: Replace repo contents with extracted code
+        run: |
+          find . -mindepth 1 -maxdepth 1 ! -name '.git' -exec rm -rf {} +
+          if [ -d /tmp/newcode/learn-to-pass-with-us-code ]; then
+            cp -a /tmp/newcode/learn-to-pass-with-us-code/. .
+          else
+            cp -a /tmp/newcode/. .
+          fi
+          rm -f learn-to-pass-with-us-code.zip
+          rm -rf .github
+          ls -la
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          git commit -m "Add separate pupil/instructor sign-up and log-in pages" || echo "nothing to commit"
+          git push
