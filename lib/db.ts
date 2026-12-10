@@ -20,7 +20,7 @@ import { SEED_PROGRESS_LEVELS } from "./progress";
  * migration step to run.
  *
  * Tables: users, lessons, messages, pupil_prices, time_requests,
- * progress. See the CREATE TABLE statements in initSchema() below.
+ * progress, site_settings. See the CREATE TABLE statements in initSchema() below.
  */
 
 export { sql };
@@ -113,6 +113,12 @@ CREATE TABLE IF NOT EXISTS progress (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (pupil_id, topic_key)
 );
+
+CREATE TABLE IF NOT EXISTS site_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 `;
 
 /**
@@ -171,6 +177,16 @@ async function seedDemoData() {
       VALUES ('pupil-1', ${topicKey}, ${level}, now())
       ON CONFLICT (pupil_id, topic_key) DO NOTHING`;
   }
+
+  // Instructor qualification — Mark is a trainee driving
+  // instructor (DVSA trainee licence) until he passes Part 3 and
+  // becomes a fully qualified ADI. Seeded once only: ON CONFLICT
+  // DO NOTHING means a later change Mark makes on the settings
+  // page is never overwritten by a redeploy.
+  await sql`
+    INSERT INTO site_settings (key, value, updated_at)
+    VALUES ('instructor_status', 'trainee', now())
+    ON CONFLICT (key) DO NOTHING`;
 }
 
 async function initSchema(): Promise<void> {

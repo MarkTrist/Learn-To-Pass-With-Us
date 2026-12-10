@@ -1,5 +1,13 @@
 export type Role = "pupil" | "instructor";
 
+/** Mark's qualification: trainee driving instructor (DVSA trainee
+ * licence, pink badge) or fully qualified approved driving
+ * instructor (ADI, green badge). GOV.UK requires a trainee to be
+ * described as a "trainee driving instructor" — never "PDI" or
+ * "potential driving instructor". The value lives in the
+ * site_settings table so Mark can flip it when he qualifies. */
+export type InstructorStatus = "trainee" | "adi";
+
 export interface SavedAddress {
   label: string;
   address: string;

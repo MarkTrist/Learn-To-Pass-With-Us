@@ -415,3 +415,28 @@ export async function setProgressLevel(
     RETURNING *`;
   return rowToProgress(rows[0]);
 }
+
+import type { InstructorStatus } from "./types";
+
+// --- Site settings -------------------------------------------------------
+// Small key/value settings, e.g. Mark's instructor qualification.
+// Stored in Postgres so the value survives deploys and is the same
+// for every pupil who loads the site.
+
+/** Mark's current qualification. Defaults to "trainee" (DVSA trainee
+ * licence) when nothing has been saved yet. */
+export async function getInstructorStatus(): Promise<InstructorStatus> {
+  await ensureSchema();
+  const { rows } = await sql`SELECT value FROM site_settings WHERE key = 'instructor_status'`;
+  const value = rows[0]?.value as string | undefined;
+  return value === "adi" ? "adi" : "trainee";
+}
+
+export async function setInstructorStatus(status: InstructorStatus): Promise<InstructorStatus> {
+  await ensureSchema();
+  await sql`
+    INSERT INTO site_settings (key, value, updated_at)
+    VALUES ('instructor_status', ${status}, now())
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`;
+  return status;
+}

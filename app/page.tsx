@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import TermsModal from "../components/TermsModal";
+import InstructorStatus from "../components/InstructorStatus";
 
 export default function Home() {
   return (
@@ -9,6 +10,7 @@ export default function Home() {
       <section className="hero">
         <h1>Learn To Pass With Us</h1>
         <p>Patient, friendly driving lessons — book online, pay by card or cash, and track your progress to test day.</p>
+        <InstructorStatus />
         {/* public/car.jpg is a likeness of Mark's black 2007 VW Golf GTI.
             Replace it with a real photo of the tuition car before going live. */}
         <Image src="/car.jpg" alt="Black 2007 VW Golf GTI — Learn To Pass With Us tuition car (likeness, to be replaced with a real photo)" width={1792} height={1344} priority />
