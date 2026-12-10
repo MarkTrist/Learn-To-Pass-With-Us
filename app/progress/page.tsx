@@ -1,6 +1,7 @@
-import { getProgress, getUserById } from "../../lib/data";
-import { PROGRESS_SECTIONS, levelLabel, sectionPercentage } from "../../lib/progress";
-import ProgressClient from "../../components/ProgressClient";
+"use client";
+
+import { useEffect, useState } from "react";
+import ProgressClient, { type ProgressSectionView } from "../../components/ProgressClient";
 
 // Progress changes after lessons, so render fresh on each request
 // instead of being prerendered once at build time.
@@ -16,31 +17,47 @@ export const dynamic = "force-dynamic";
  * in progress with a yellow dot on the current level, green =
  * Independent).
  *
- * Levels are stored in Postgres (progress table) and loaded here
- * server-side on every request. Instructors can tap a dot to set
- * a level (PATCH /api/progress, in ProgressClient); pupils see it
- * read-only. If the database is not reachable, the page shows a
- * clear message instead of failing.
+ * The data now loads client-side from GET /api/progress, the same
+ * way the dashboard loads lessons. The page used to read Postgres
+ * directly in a server component, and live that read risked the
+ * same staleness the schedule page showed (new bookings never
+ * appeared there, while the API route returned fresh data). The
+ * display and editing behaviour are unchanged: ProgressClient
+ * still renders the sections, instructors can tap a dot to set
+ * a level (PATCH /api/progress), pupils see it read-only. If the
+ * database is not reachable, the page shows a clear message
+ * instead of failing.
  */
-export default async function ProgressPage() {
-  let pupilName = "Demo Pupil";
-  let sections: { key: string; name: string; percentage: number; topics: { key: string; name: string; level: number; label: string; note?: string }[] }[] = [];
-  let loadError = false;
-  try {
-    const pupil = await getUserById("pupil-1");
-    if (pupil) pupilName = pupil.name;
-    const rows = await getProgress("pupil-1");
-    const byKey = new Map(rows.map((r) => [r.topicKey, r]));
-    sections = PROGRESS_SECTIONS.map((section) => {
-      const topics = section.topics.map((topic) => {
-        const row = byKey.get(topic.key);
-        const level = row?.level ?? 0;
-        return { key: topic.key, name: topic.name, level, label: levelLabel(level), note: row?.note };
-      });
-      return { key: section.key, name: section.name, percentage: sectionPercentage(topics.map((t) => t.level)), topics };
-    });
-  } catch {
-    loadError = true;
+export default function ProgressPage() {
+  const [pupilName, setPupilName] = useState("Demo Pupil");
+  const [sections, setSections] = useState<ProgressSectionView[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/progress")
+      .then((r) => {
+        if (!r.ok) throw new Error("Could not load progress.");
+        return r.json();
+      })
+      .then((d) => {
+        if (d.pupil?.name) setPupilName(d.pupil.name);
+        setSections(d.sections || []);
+      })
+      .catch(() => setLoadError(true))
+      .finally(() => setLoading(false));
+  }, []);
+
+  if (loading) {
+    return (
+      <div>
+        <div className="progress-header">
+          <h1>{pupilName}</h1>
+          <p>Progress — updated by your instructor after each lesson.</p>
+        </div>
+        <p className="card">Loading progress…</p>
+      </div>
+    );
   }
 
   return <ProgressClient pupilName={pupilName} sections={sections} loadError={loadError} />;
