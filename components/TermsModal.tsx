@@ -36,14 +36,13 @@ export default function TermsModal() {
         <h2>Terms and Conditions</h2>
         <p>Please read and agree to these terms before using Learn To Pass With Us.</p>
         <p className="muted">
-          This is a placeholder summary for the demo. Replace it with Mark&apos;s
-          full terms before going live: lesson prices and payment, cancellation
-          notice, licence and eyesight requirements, and what happens if a
-          lesson is missed.
+          Lessons are currently free of charge while your instructor trains to become a fully qualified ADI. The full
+          terms explain the prices that will apply once qualified, cancellation notice, and licence and eyesight
+          requirements.
         </p>
         <ul>
           <li>You must hold a valid UK provisional driving licence.</li>
-          <li>Lessons are paid by card (Stripe) or in cash on the day.</li>
+          <li>Lessons are currently free of charge — no payment is taken.</li>
           <li>Please give at least 48 hours&apos; notice to cancel or amend a lesson.</li>
         </ul>
         <p>
