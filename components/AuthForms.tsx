@@ -1,0 +1,172 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { signIn } from "next-auth/react";
+
+type Role = "pupil" | "instructor";
+
+async function googleSignIn(setMessage: (m: string) => void) {
+  setMessage("");
+  const cfg = await fetch("/api/auth/config").then((r) => r.json()).catch(() => ({ google: false }));
+  if (!cfg.google) {
+    setMessage("Google sign-in is not configured yet — set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Vercel, then enable the Google provider (see README).");
+    return;
+  }
+  await signIn("google", { callbackUrl: "/dashboard" });
+}
+
+/**
+ * Sign-up form for one fixed role — no role picker. Pupils get the
+ * home-address fields; instructors get the passcode field instead.
+ * Used by /pupil/signup and /instructor/signup.
+ */
+export function SignupForm({ role }: { role: Role }) {
+  const isPupil = role === "pupil";
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [passcode, setPasscode] = useState("");
+  const [homeAddress, setHomeAddress] = useState("");
+  const [altLabel, setAltLabel] = useState("");
+  const [altAddress, setAltAddress] = useState("");
+  const [message, setMessage] = useState("");
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setMessage("");
+    const savedAddresses = altAddress.trim() ? [{ label: altLabel.trim() || "Other", address: altAddress.trim() }] : [];
+    const res = await fetch("/api/auth/signup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, email, role, passcode: !isPupil ? passcode : undefined, homeAddress: isPupil ? homeAddress : undefined, savedAddresses }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setMessage(data.error || "Sign-up failed. Please try again.");
+      return;
+    }
+    // Demo session — replace with Auth.js / a real session cookie in production.
+    localStorage.setItem("ltpwu-demo-session", JSON.stringify(data.user));
+    setMessage(isPupil
+      ? "Account created. Please agree to the terms on the next screen."
+      : "Instructor account created.");
+    window.location.href = "/dashboard";
+  }
+
+  return (
+    <div className="card">
+      <h1>{isPupil ? "Sign up as a pupil" : "Sign up as an instructor"}</h1>
+      <p className="muted">{isPupil
+        ? "Create your pupil account to book lessons and track your progress."
+        : "Create your instructor account. You need the passcode set by the school."}</p>
+      <form onSubmit={submit}>
+        <label>Full name</label>
+        <input value={name} onChange={(e) => setName(e.target.value)} required />
+        <label>Email</label>
+        <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        {isPupil && (
+          <>
+            <label>Full home address</label>
+            <input value={homeAddress} onChange={(e) => setHomeAddress(e.target.value)} placeholder="House number, street, town, postcode" required />
+            <p className="muted">Required — it is used for pickup / drop-off and to work out travel time between lessons.</p>
+            <label>Alternative address — label (optional, e.g. College)</label>
+            <input value={altLabel} onChange={(e) => setAltLabel(e.target.value)} placeholder="College / Work" />
+            <label>Alternative address (optional)</label>
+            <input value={altAddress} onChange={(e) => setAltAddress(e.target.value)} placeholder="Full address, if you sometimes want pickup or drop-off somewhere else" />
+          </>
+        )}
+        {!isPupil && (
+          <>
+            <label>Instructor passcode</label>
+            <input type="password" value={passcode} onChange={(e) => setPasscode(e.target.value)} required autoComplete="off" />
+            <p className="muted">Instructors need the passcode set by the school. It is checked on the server, never in the browser code.</p>
+          </>
+        )}
+        <p><label><input type="checkbox" required style={{ width: "auto" }} /> I have read the <Link href="/terms">terms and conditions</Link></label></p>
+        <button type="submit">Create account</button>
+      </form>
+      {isPupil ? (
+        <>
+          <p className="muted">Google sign-up: signing in with Google creates a pupil account.</p>
+          <button type="button" className="secondary" onClick={() => googleSignIn(setMessage)}>
+            Continue with Google
+          </button>
+        </>
+      ) : (
+        <p className="muted">Already an instructor? <Link href="/instructor/login">Log in</Link> — you can use Google there with the same email and keep your instructor role.</p>
+      )}
+      {message && <p>{message}</p>}
+      <p>Already have an account? <Link href={isPupil ? "/pupil/login" : "/instructor/login"}>Log in</Link></p>
+    </div>
+  );
+}
+
+/**
+ * Log-in form for one fixed role. The email log-in looks the account
+ * up and refuses it (with a link to the other log-in) when the email
+ * belongs to the other role, so a pupil cannot land on the instructor
+ * side by mistake, or the other way round.
+ * Used by /pupil/login and /instructor/login.
+ */
+export function LoginForm({ role }: { role: Role }) {
+  const isPupil = role === "pupil";
+  const [email, setEmail] = useState("");
+  const [message, setMessage] = useState("");
+  const [wrongRole, setWrongRole] = useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setMessage("");
+    setWrongRole(false);
+    const res = await fetch("/api/auth/signup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, name: "Returning user", role, loginOnly: true }),
+    });
+    const data = await res.json();
+    if (!res.ok) { setMessage(data.error || "Login failed."); return; }
+    if (data.user?.role && data.user.role !== role) {
+      setWrongRole(true);
+      setMessage(`That email belongs to a ${data.user.role} account.`);
+      return;
+    }
+    localStorage.setItem("ltpwu-demo-session", JSON.stringify(data.user));
+    window.location.href = "/dashboard";
+  }
+
+  return (
+    <div className="card">
+      <h1>{isPupil ? "Pupil log in" : "Instructor log in"}</h1>
+      <p className="muted">{isPupil
+        ? "Log in to book lessons and see your progress."
+        : "Log in to your instructor account."}</p>
+      <form onSubmit={submit}>
+        <label>Email</label>
+        <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        <button type="submit">Log in</button>
+      </form>
+      <p>
+        <button type="button" className="secondary" onClick={() => setMessage("Biometric / passkey sign-in is a placeholder here. Wire it with WebAuthn (see lib/auth.ts) — your fingerprint or face never leaves your device.")}>
+          Sign in with biometrics / passkey
+        </button>
+      </p>
+      <p>
+        <button type="button" className="secondary" onClick={() => googleSignIn(setMessage)}>
+          Continue with Google
+        </button>
+      </p>
+      {isPupil && <p className="muted">Tip: use the demo pupil email pupil@example.com to try it.</p>}
+      {!isPupil && (
+        <>
+          <p className="muted">Tip: use the demo instructor email instructor@learntopasswithus.example to try it.</p>
+          <p className="muted">Google sign-in keeps the role already on your account — instructors who signed up with the passcode can use Google with the same email.</p>
+        </>
+      )}
+      {message && <p>{message}</p>}
+      {wrongRole && (
+        <p><Link href={isPupil ? "/instructor/login" : "/pupil/login"}>Go to the {isPupil ? "instructor" : "pupil"} log in instead →</Link></p>
+      )}
+      <p>No account yet? <Link href={isPupil ? "/pupil/signup" : "/instructor/signup"}>Sign up</Link></p>
+    </div>
+  );
+}

@@ -15,7 +15,8 @@ export default function Home() {
         <p className="muted">Tuition car: black 2007 VW Golf GTI. Photo shown is a likeness — a real photo will replace it.</p>
         <p>
           <Link href="/book"><button type="button">Book a lesson</button></Link>{" "}
-          <Link href="/signup"><button type="button" className="secondary">Sign up as a pupil</button></Link>
+          <Link href="/pupil/signup"><button type="button" className="secondary">Sign up as a pupil</button></Link>{" "}
+          <Link href="/instructor/login"><button type="button" className="secondary">Instructor log in</button></Link>
         </p>
       </section>
       <section className="grid">
