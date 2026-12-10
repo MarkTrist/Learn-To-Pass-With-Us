@@ -1,5 +1,5 @@
 import type { AvailabilitySlot, Lesson } from "./types";
-import { lessons } from "./data";
+import { getLessons } from "./data";
 import { estimateTravelMinutes, MAX_TRAVEL_MINUTES } from "./travel";
 
 /**
@@ -35,6 +35,13 @@ import { estimateTravelMinutes, MAX_TRAVEL_MINUTES } from "./travel";
  * 30-minute gap; for the same pupil it is the only gap required.
  * See lib/travel.ts — the demo estimator there is replaced by a
  * routing API in production.
+ *
+ * Lessons are read from Postgres (lib/data.ts), so every server
+ * copy sees the same bookings. getAvailability() is therefore
+ * async. The per-slot rules live in checkSlot(), a pure function
+ * over an explicit lesson list — lib/bookings.ts calls it inside
+ * its transaction with the lessons read there, so the check and
+ * the insert see exactly the same data (see lib/bookings.ts).
  *
  * Google Calendar wiring (see README.md): set GOOGLE_CALENDAR_ID and
  * GOOGLE_SERVICE_ACCOUNT_KEY, then replace getWorkShifts() below with
@@ -72,7 +79,7 @@ export function getWorkShifts(): WorkShift[] {
   return getDemoWorkShifts();
 }
 
-function toMinutes(time: string): number {
+export function toMinutes(time: string): number {
   const [h, m] = time.split(":").map(Number);
   return h * 60 + (m || 0);
 }
@@ -88,7 +95,7 @@ function dateAddDays(iso: string, days: number): string {
 }
 
 /** Work shifts overlapping a given date, expressed in that date's minutes. */
-function shiftsForDate(date: string, shifts: WorkShift[]): { start: number; end: number; summary: string }[] {
+export function shiftsForDate(date: string, shifts: WorkShift[]): { start: number; end: number; summary: string }[] {
   const out: { start: number; end: number; summary: string }[] = [];
   for (const s of shifts) {
     if (s.date === date) {
@@ -109,11 +116,80 @@ export interface AvailabilityOptions {
   pupilId?: string;
   /** When amending a lesson, ignore that lesson itself. */
   excludeLessonId?: string;
+  /** Explicit lesson list (e.g. read inside a transaction) instead of reading from the database. */
+  lessons?: Lesson[];
 }
 
-export function getAvailability(days = 14, opts: AvailabilityOptions = {}): AvailabilitySlot[] {
+/**
+ * The per-slot rules, as a pure function over an explicit list of
+ * that day's booked lessons and shifts. This is the single source
+ * of truth for "is this slot free": getAvailability() uses it to
+ * build the slot list, and lib/bookings.ts uses it inside its
+ * transaction to re-check the exact slot being booked.
+ */
+export function checkSlot(
+  start: number,
+  duration: number,
+  dayLessons: Lesson[],
+  dayShifts: { start: number; end: number; summary: string }[],
+  opts: AvailabilityOptions,
+): { available: boolean; reason?: string } {
+  const end = start + duration;
+
+  // Work buffer: finish 1hr before work, start 1hr after work.
+  for (const s of dayShifts) {
+    if (end > s.start - WORK_BUFFER_MINUTES && start < s.end + WORK_BUFFER_MINUTES) {
+      return { available: false, reason: `Work — Connecteam ${s.summary} (1hr either side)` };
+    }
+  }
+
+  // Existing lessons: overlap, flat 30-min gap (different
+  // pupils only), and travel. Same pupil: back-to-back is
+  // allowed — the only gap required is the travel time.
+  for (const l of dayLessons) {
+    const lStart = toMinutes(l.startTime);
+    const lEnd = lStart + l.durationMinutes;
+    const samePupil = opts.pupilId ? l.pupilId === opts.pupilId : false;
+    const needed = samePupil ? 0 : GAP_MINUTES;
+    if (start < lEnd && end > lStart) {
+      return { available: false, reason: "Booked lesson" };
+    }
+    // This lesson after an existing one.
+    if (start >= lEnd) {
+      const travel = estimateTravelMinutes(l.dropoff || l.pickup, opts.pickup || "");
+      if (travel > MAX_TRAVEL_MINUTES) {
+        return { available: false, reason: `Travel time over ${MAX_TRAVEL_MINUTES} min from previous lesson` };
+      }
+      const gapNeeded = Math.max(needed, travel);
+      if (start - lEnd < gapNeeded) {
+        return {
+          available: false,
+          reason: samePupil ? `Travel time from previous lesson (${travel} min)` : "Needs 30 min between lessons",
+        };
+      }
+    }
+    // This lesson before an existing one.
+    if (end <= lStart) {
+      const travel = estimateTravelMinutes(opts.dropoff || opts.pickup || "", l.pickup);
+      if (travel > MAX_TRAVEL_MINUTES) {
+        return { available: false, reason: `Travel time over ${MAX_TRAVEL_MINUTES} min to next lesson` };
+      }
+      const gapNeeded = Math.max(needed, travel);
+      if (lStart - end < gapNeeded) {
+        return {
+          available: false,
+          reason: samePupil ? `Travel time to next lesson (${travel} min)` : "Needs 30 min between lessons",
+        };
+      }
+    }
+  }
+  return { available: true };
+}
+
+export async function getAvailability(days = 14, opts: AvailabilityOptions = {}): Promise<AvailabilitySlot[]> {
   const duration = opts.durationMinutes || 60;
   const shifts = getWorkShifts();
+  const allLessons = opts.lessons ?? (await getLessons());
   const slots: AvailabilitySlot[] = [];
   const today = new Date();
   for (let d = 0; d < days; d++) {
@@ -121,60 +197,21 @@ export function getAvailability(days = 14, opts: AvailabilityOptions = {}): Avai
     date.setDate(today.getDate() + d);
     const iso = date.toISOString().slice(0, 10);
     // Sundays included — Mark is available seven days a week.
-    const dayLessons = lessons
+    const dayLessons = allLessons
       .filter((l) => l.date === iso && l.status === "booked" && l.id !== opts.excludeLessonId)
       .sort((a, b) => toMinutes(a.startTime) - toMinutes(b.startTime));
     const dayShifts = shiftsForDate(iso, shifts);
 
     for (let start = TEACHING_START_MINUTES; start + duration <= TEACHING_END_MINUTES; start += 30) {
       const end = start + duration;
-      let available = true;
-      let reason: string | undefined;
-
-      // Work buffer: finish 1hr before work, start 1hr after work.
-      for (const s of dayShifts) {
-        if (end > s.start - WORK_BUFFER_MINUTES && start < s.end + WORK_BUFFER_MINUTES) {
-          available = false;
-          reason = `Work — Connecteam ${s.summary} (1hr either side)`;
-          break;
-        }
-      }
-
-      // Existing lessons: overlap, flat 30-min gap (different
-      // pupils only), and travel. Same pupil: back-to-back is
-      // allowed — the only gap required is the travel time.
-      if (available) {
-        for (const l of dayLessons) {
-          const lStart = toMinutes(l.startTime);
-          const lEnd = lStart + l.durationMinutes;
-          const samePupil = opts.pupilId ? l.pupilId === opts.pupilId : false;
-          const needed = samePupil ? 0 : GAP_MINUTES;
-          if (start < lEnd && end > lStart) {
-            available = false; reason = "Booked lesson"; break;
-          }
-          // This lesson after an existing one.
-          if (start >= lEnd) {
-            const travel = estimateTravelMinutes(l.dropoff || l.pickup, opts.pickup || "");
-            if (travel > MAX_TRAVEL_MINUTES) { available = false; reason = `Travel time over ${MAX_TRAVEL_MINUTES} min from previous lesson`; break; }
-            const gapNeeded = Math.max(needed, travel);
-            if (start - lEnd < gapNeeded) { available = false; reason = samePupil ? `Travel time from previous lesson (${travel} min)` : "Needs 30 min between lessons"; break; }
-          }
-          // This lesson before an existing one.
-          if (end <= lStart) {
-            const travel = estimateTravelMinutes(opts.dropoff || opts.pickup || "", l.pickup);
-            if (travel > MAX_TRAVEL_MINUTES) { available = false; reason = `Travel time over ${MAX_TRAVEL_MINUTES} min to next lesson`; break; }
-            const gapNeeded = Math.max(needed, travel);
-            if (lStart - end < gapNeeded) { available = false; reason = samePupil ? `Travel time to next lesson (${travel} min)` : "Needs 30 min between lessons"; break; }
-          }
-        }
-      }
-      slots.push({ date: iso, startTime: toTime(start), endTime: toTime(end), available, reason });
+      const check = checkSlot(start, duration, dayLessons, dayShifts, opts);
+      slots.push({ date: iso, startTime: toTime(start), endTime: toTime(end), available: check.available, reason: check.reason });
     }
   }
   return slots;
 }
 
-export function getDemoAvailability(days = 14, opts: AvailabilityOptions = {}): AvailabilitySlot[] {
+export async function getDemoAvailability(days = 14, opts: AvailabilityOptions = {}): Promise<AvailabilitySlot[]> {
   return getAvailability(days, opts);
 }
 

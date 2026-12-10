@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
-import { addTimeRequest, timeRequests } from "../../../lib/data";
+import { addTimeRequest, getTimeRequests } from "../../../lib/data";
 import type { TimeRequest } from "../../../lib/types";
 
 /** GET /api/time-requests — list requests (instructor view, demo). */
 export async function GET() {
-  return NextResponse.json({ requests: timeRequests });
+  const requests = await getTimeRequests();
+  return NextResponse.json({ requests });
 }
 
 /**
@@ -34,6 +35,6 @@ export async function POST(req: Request) {
     status: "pending",
     createdAt: new Date().toISOString(),
   };
-  addTimeRequest(r);
+  await addTimeRequest(r);
   return NextResponse.json({ request: r }, { status: 201 });
 }

@@ -5,10 +5,10 @@ school, **Learn To Pass With Us**. Ready to import into StackBlitz and
 deploy on Vercel. No real secrets, keys or personal data are in this repo.
 
 > **Status: working demo / starter.** All pages, booking, messaging,
-> progress, licence and account-deletion flows work with demo data.
-> Stripe Checkout and Google sign-in are now wired live (they need
-> real keys in Vercel — see below); live Google Calendar is still a
-> placeholder — see "What still needs real keys" below.
+> progress, licence and account-deletion flows work with demo data
+> stored in Vercel Postgres. Stripe Checkout and Google sign-in are
+> now wired live (they need real keys in Vercel — see below); live
+> Google Calendar is still a placeholder — see "What still needs real keys" below.
 
 ## What's included
 
@@ -70,10 +70,8 @@ deploy on Vercel. No real secrets, keys or personal data are in this repo.
   (Apple / iCloud / Outlook) and an **Add to Google Calendar** link
   (`lib/calendar.ts`, `app/api/calendar/ics`).
 - **Messaging** (`app/messages`, `app/api/messages`) — pupil ↔ instructor
-  thread. Demo data is in-memory; move to a database for production.
-- **Progress** (`app/progress`) — placeholder layout with the standard
-  topics and a 0–3 scale. Mark has a screenshot of the layout he wants;
-  send it and this page will be rebuilt to match it.
+  thread, stored in Postgres.
+- **Progress** (`app/progress`, `app/api/progress`, `lib/progress.ts`) — the five sections and 34 topics from Mark's screenshots (Basic Skills, Junctions, Manoeuvres, Road Use, Other), 0–4 level scale (Not started → Independent), five-dot sliders, section percentages and rings. Instructors tap a dot to set a level; pupils see it read-only. Levels are stored in Postgres, seeded with the levels from the screenshots.
 - **Licence** (`app/licence`) — licence upload section, plus a link to
 - **Theory & practical test** (`/licence`, `app/api/pupil`, `lib/theory.ts`) — pupils add their theory pass date; the expiry date (pass date + 2 years) is shown automatically, with an expired warning. The practical test date/time box is only editable once a theory pass date is entered, and takes a time to the minute (e.g. 08:47). The instructor ticks two boxes on the same page to confirm he has physically checked the pupil's licence details and their vision — only an instructor can tick them.
   get a DVLA check code: https://www.gov.uk/view-driving-licence
@@ -129,7 +127,7 @@ npm run build                 # production build check
 | `GOOGLE_CALENDAR_ID` | For live availability | Calendar ID of the Connecteam calendar in Google Calendar. |
 | `GOOGLE_SERVICE_ACCOUNT_KEY` | For live availability (API) | Service-account key; share the calendar with it read-only. |
 | `BOOKED_LESSONS_CALENDAR_ID` | For the booked-lessons calendar | Calendar ID of a separate calendar, e.g. "Learn To Pass With Us — Booked Lessons". |
-| `DATABASE_URL` | For production data | When you move off the in-memory demo store. |
+| `POSTGRES_URL` | For production data | Added automatically by the Vercel Postgres integration (Storage → Create Database). The schema is created on first request — see "Database" below. |
 
 **No real secrets are in this repo.** `.env.example` contains placeholders
 only. Never commit `.env.local`.
@@ -240,6 +238,35 @@ can see them at a glance, separate from his work rota:
    or cancelled. Pupils still get their own .ics / Google Calendar link
    per lesson.
 
+## Database — Vercel Postgres
+
+All data lives in Vercel Postgres ("learn-to-pass-db"), not in the
+server's memory — that is what was making the schedule page miss
+lessons the dashboard showed (each Vercel server copy had its own
+in-memory store). Tables: `users`, `lessons`, `messages`,
+`pupil_prices`, `time_requests`, `progress` (see `lib/db.ts`).
+
+1. In Vercel: **Storage → Create Database → Postgres**, name it
+   `learn-to-pass-db`, and connect it to the project. The
+   integration adds `POSTGRES_URL` (plus `POSTGRES_URL_NON_POOLING`
+   and `DATABASE_URL`) to Production, Preview and Development.
+2. No migration to run: the tables and the demo seed data (demo
+   pupil, instructor Mark, the seeded 2026-12-10 10:00 lesson, the
+   welcome message, and the progress levels from Mark's screenshots)
+   are created automatically on the first request that touches the
+   database (`ensureSchema()` in `lib/db.ts` — `CREATE TABLE IF NOT
+   EXISTS` + `INSERT ... ON CONFLICT DO NOTHING`).
+3. Local dev: copy the connection values into `.env.local`
+   (Storage → the database → `.env.local`) or run
+   `vercel env pull`. Without them the site still builds, but data
+   pages show a "database not reachable" message.
+4. Bookings are atomic: `createBookedLesson()` (`lib/bookings.ts`)
+   takes an advisory lock for the lesson's date inside one
+   transaction, re-checks the slot against the lessons read in that
+   transaction, then inserts — so two pupils booking the same slot
+   at the same moment cannot both succeed, and a lesson is never
+   created twice for the same Stripe Checkout session.
+
 ## What still needs real keys before going live
 
 - **Stripe** — live Checkout code is in `app/api/stripe/checkout/route.ts`.
@@ -252,14 +279,19 @@ can see them at a glance, separate from his work rota:
   `NEXTAUTH_SECRET` in Vercel; see "Google sign-in" above.
 - **Biometrics / passkeys** — WebAuthn (`@simplewebauthn/*`); the
   button is a placeholder. Biometrics never leave the user's device.
-- **Database** — the demo store (`lib/data.ts`) is in-memory and resets
-  on server restart. Move to Vercel Postgres / Supabase for production,
-  keeping the same function names in `lib/data.ts`.
+- **Database** — Vercel Postgres (`lib/db.ts`, `lib/data.ts`).
+  Users, lessons, messages, per-pupil prices, time requests and
+  progress all live in Postgres, so every server copy sees the
+  same data and nothing is lost on a redeploy. Bookings are
+  atomic: the availability re-check and the lesson insert run in
+  one transaction (see `lib/bookings.ts`), so two pupils cannot
+  take the same slot. The database must exist in Vercel first
+  (Storage → Create Database → Postgres, "learn-to-pass-db") —
+  the integration adds `POSTGRES_URL` automatically.
 - **Licence uploads** — wire file storage (Vercel Blob / S3); the upload
   input is present but files are not stored in the demo.
-- **Real terms, real car photo, progress screenshot** — replace the
-  placeholder terms (`app/terms/page.tsx`), `public/car.jpg`, and the
-  progress layout (`app/progress/page.tsx`) with Mark's versions.
+- **Real terms, real car photo** — replace the
+  placeholder terms (`app/terms/page.tsx`) and `public/car.jpg` with Mark's versions.
 - **Instructor passcode** — set `INSTRUCTOR_PASSCODE` in Vercel; do not
   share it publicly, and change it if it is ever shared.
 
@@ -272,10 +304,12 @@ app/            Pages: home, signup, login, book (+ /book/success),
 app/api/        API routes: auth/signup, auth/[...nextauth],
                 auth/config, availability, bookings, messages,
                 stripe/checkout, stripe/webhook, stripe/verify,
-                calendar/ics, account
+                calendar/ics, account, pricing, progress, pupil
 components/     TermsModal, AddToCalendar
-lib/            types, data (demo store), auth, availability, bookings
-                (shared lesson creation), pricing, theory, calendar (.ics)
+lib/            types, data (Postgres store), db (Vercel Postgres
+                client + schema), auth, availability, bookings
+                (shared lesson creation), pricing, theory, calendar (.ics),
+                progress (sections, topics, levels, percentages)
 public/car.jpg  Hero image — likeness of a black 2007 VW Golf GTI
 .env.example    All env vars, placeholders only
 ```

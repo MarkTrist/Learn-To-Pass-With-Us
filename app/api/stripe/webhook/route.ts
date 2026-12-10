@@ -64,7 +64,7 @@ export async function POST(req: Request) {
   if (event.type === "checkout.session.completed") {
     const session = event.data.object as Stripe.Checkout.Session;
     const m = session.metadata || {};
-    const result = createBookedLesson({
+    const result = await createBookedLesson({
       date: m.date,
       startTime: m.startTime,
       durationMinutes: Number(m.durationMinutes),

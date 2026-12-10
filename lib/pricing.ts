@@ -1,3 +1,5 @@
+import { getPupilPrices as getPupilPricesDb, setPupilPriceDb } from "./data";
+
 /**
  * Pricing — standard prices, plus per-pupil custom prices.
  *
@@ -10,8 +12,8 @@
  * any duration. A custom price always wins over the standard price
  * for that pupil. Leave a duration blank to use the standard price.
  *
- * Demo store only: custom prices live in lib/data.ts (in-memory).
- * In production, move them to the same database as users/lessons.
+ * Custom prices live in Postgres (pupil_prices table, lib/data.ts),
+ * so they survive deploys and are shared by every server copy.
  */
 export const STANDARD_PRICES: Record<number, number> = {
   60: 40,
@@ -31,19 +33,16 @@ export function standardPrice(durationMinutes: number): number {
   return STANDARD_PRICES[durationMinutes] ?? 40;
 }
 
-/** Custom prices are stored as pupilId -> { durationMinutes: priceGbp }. */
-export const pupilCustomPrices: Record<string, Record<number, number>> = {};
-
-export function getPriceGbp(pupilId: string | undefined, durationMinutes: number): number {
+export async function getPriceGbp(pupilId: string | undefined, durationMinutes: number): Promise<number> {
   if (pupilId) {
-    const custom = pupilCustomPrices[pupilId]?.[durationMinutes];
+    const custom = (await getPupilPricesDb(pupilId))[durationMinutes];
     if (typeof custom === "number" && custom >= 0) return custom;
   }
   return standardPrice(durationMinutes);
 }
 
-export function getPupilPrices(pupilId: string): Record<number, number> {
-  const custom = pupilCustomPrices[pupilId] || {};
+export async function getPupilPrices(pupilId: string): Promise<Record<number, number>> {
+  const custom = await getPupilPricesDb(pupilId);
   return {
     60: custom[60] ?? STANDARD_PRICES[60],
     90: custom[90] ?? STANDARD_PRICES[90],
@@ -51,11 +50,10 @@ export function getPupilPrices(pupilId: string): Record<number, number> {
   };
 }
 
-export function setPupilPrice(pupilId: string, durationMinutes: number, priceGbp: number | null): void {
-  if (!pupilCustomPrices[pupilId]) pupilCustomPrices[pupilId] = {};
-  if (priceGbp === null) {
-    delete pupilCustomPrices[pupilId][durationMinutes];
-  } else {
-    pupilCustomPrices[pupilId][durationMinutes] = priceGbp;
-  }
+export async function setPupilPrice(
+  pupilId: string,
+  durationMinutes: number,
+  priceGbp: number | null,
+): Promise<void> {
+  await setPupilPriceDb(pupilId, durationMinutes, priceGbp);
 }

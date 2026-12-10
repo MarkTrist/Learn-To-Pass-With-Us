@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
-import { messages } from "../../../lib/data";
+import { addMessage, getMessages } from "../../../lib/data";
 
 /** GET /api/messages — demo thread between pupil-1 and instructor-1. */
 export async function GET() {
+  const messages = await getMessages();
   return NextResponse.json({ messages });
 }
 
@@ -12,7 +13,7 @@ export async function POST(req: Request) {
   if (!body || typeof body !== "string") {
     return NextResponse.json({ error: "Message text is required." }, { status: 400 });
   }
-  messages.push({
+  const message = await addMessage({
     id: `msg-${Date.now()}`,
     threadId: "pupil-1__instructor-1",
     fromId: "pupil-1",
@@ -21,5 +22,6 @@ export async function POST(req: Request) {
     body,
     createdAt: new Date().toISOString(),
   });
+  const messages = await getMessages();
   return NextResponse.json({ messages }, { status: 201 });
 }

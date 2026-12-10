@@ -10,6 +10,9 @@ export interface User {
   name: string;
   email: string;
   role: Role;
+  /** Hashed password, when email/password login is used. The demo
+   * email login and Google sign-in do not set one (null). */
+  passwordHash?: string | null;
   /** Pupils only: true once they have accepted the Terms splash. */
   termsAcceptedAt?: string | null;
   /** Pupils only: DVLA check-code / licence upload status. */
@@ -105,8 +108,12 @@ export interface TimeRequest {
 export interface ProgressItem {
   id: string;
   pupilId: string;
+  /** Stable topic key, e.g. "cockpit-drill-safety-checks" — see lib/progress.ts. */
+  topicKey: string;
+  /** Display name of the topic. */
   topic: string;
-  /** 0 = not started, 1 = introduced, 2 = practising, 3 = ready for test */
+  /** 0 = Not started, 1 = Under Full Instruction, 2 = Prompted,
+   *  3 = Seldom Prompted, 4 = Independent */
   level: number;
   note?: string;
   updatedAt: string;

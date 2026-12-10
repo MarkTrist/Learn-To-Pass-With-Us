@@ -1,31 +1,47 @@
-import { progress } from "../../lib/data";
+import { getProgress, getUserById } from "../../lib/data";
+import { PROGRESS_SECTIONS, levelLabel, sectionPercentage } from "../../lib/progress";
+import ProgressClient from "../../components/ProgressClient";
 
 // Progress changes after lessons, so render fresh on each request
 // instead of being prerendered once at build time.
 export const dynamic = "force-dynamic";
 
-const labels = ["Not started", "Introduced", "Practising", "Ready for test"];
-
 /**
- * Pupil progress page — PLACEHOLDER LAYOUT.
+ * Pupil progress page — rebuilt to match Mark's screenshots
+ * (Nov 2026, pupil "Chloe Trist" in his old app): bright blue
+ * header with the pupil's name, five sections (Basic Skills,
+ * Junctions, Manoeuvres, Road Use, Other), each with a pale header
+ * bar showing the section name, a percentage and a circular ring,
+ * and a five-dot slider per topic (grey = not reached, orange =
+ * in progress with a yellow dot on the current level, green =
+ * Independent).
  *
- * Mark has a screenshot of how he wants this page to look; send it and
- * this page will be rebuilt to match it (colours, columns and wording).
- * Until then, this shows the same topics and levels from lib/data.ts,
- * with a simple 0–3 scale per topic.
+ * Levels are stored in Postgres (progress table) and loaded here
+ * server-side on every request. Instructors can tap a dot to set
+ * a level (PATCH /api/progress, in ProgressClient); pupils see it
+ * read-only. If the database is not reachable, the page shows a
+ * clear message instead of failing.
  */
-export default function ProgressPage() {
-  return (
-    <div>
-      <h1>Your progress</h1>
-      <p className="muted">Updated by your instructor after each lesson. This layout is a placeholder — it will be rebuilt to match Mark&apos;s screenshot when he shares it.</p>
-      {progress.map((item) => (
-        <div key={item.id} className="card">
-          <h2>{item.topic}</h2>
-          <div className="progress-bar"><div style={{ width: `${(item.level / 3) * 100}%` }} /></div>
-          <p>{labels[item.level]} {item.note ? `— ${item.note}` : ""}</p>
-        </div>
-      ))}
-    </div>
-  );
+export default async function ProgressPage() {
+  let pupilName = "Demo Pupil";
+  let sections: { key: string; name: string; percentage: number; topics: { key: string; name: string; level: number; label: string; note?: string }[] }[] = [];
+  let loadError = false;
+  try {
+    const pupil = await getUserById("pupil-1");
+    if (pupil) pupilName = pupil.name;
+    const rows = await getProgress("pupil-1");
+    const byKey = new Map(rows.map((r) => [r.topicKey, r]));
+    sections = PROGRESS_SECTIONS.map((section) => {
+      const topics = section.topics.map((topic) => {
+        const row = byKey.get(topic.key);
+        const level = row?.level ?? 0;
+        return { key: topic.key, name: topic.name, level, label: levelLabel(level), note: row?.note };
+      });
+      return { key: section.key, name: section.name, percentage: sectionPercentage(topics.map((t) => t.level)), topics };
+    });
+  } catch {
+    loadError = true;
+  }
+
+  return <ProgressClient pupilName={pupilName} sections={sections} loadError={loadError} />;
 }

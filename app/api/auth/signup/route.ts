@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { findUserByEmail, users } from "../../../../lib/data";
+import { addUser, findUserByEmail } from "../../../../lib/data";
 import type { User } from "../../../../lib/types";
 
 /**
@@ -25,7 +25,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Please enter your full home address." }, { status: 400 });
   }
 
-  const existing = findUserByEmail(email);
+  const existing = await findUserByEmail(email);
   if (loginOnly) {
     if (!existing) return NextResponse.json({ error: "No account with that email. Please sign up." }, { status: 404 });
     return NextResponse.json({ user: existing });
@@ -56,6 +56,6 @@ export async function POST(req: Request) {
     ],
     createdAt: new Date().toISOString(),
   };
-  users.push(user);
+  await addUser(user);
   return NextResponse.json({ user }, { status: 201 });
 }

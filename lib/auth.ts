@@ -1,6 +1,6 @@
 import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
-import { findUserByEmail, users } from "./data";
+import { addUser, findUserByEmail } from "./data";
 import type { Role } from "./types";
 
 /**
@@ -73,7 +73,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   callbacks: {
     async jwt({ token, user }) {
       if (user?.email) {
-        const record = findUserByEmail(user.email);
+        const record = await findUserByEmail(user.email);
         if (record) (token as unknown as { role?: Role }).role = record.role;
       }
       return token;
@@ -89,10 +89,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   events: {
     async signIn({ user }) {
       if (!user.email) return;
-      const existing = findUserByEmail(user.email);
+      const existing = await findUserByEmail(user.email);
       if (!existing) {
         // New Google user — a pupil by default (see header comment).
-        users.push({
+        await addUser({
           id: `user-${Date.now()}`,
           name: user.name || "New pupil",
           email: user.email,

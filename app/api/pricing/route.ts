@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { users } from "../../../lib/data";
+import { getUsers } from "../../../lib/data";
 import { STANDARD_PRICES, getPupilPrices, setPupilPrice } from "../../../lib/pricing";
 
 /**
@@ -11,9 +11,14 @@ import { STANDARD_PRICES, getPupilPrices, setPupilPrice } from "../../../lib/pri
  * Demo only: in production, check the caller is the instructor.
  */
 export async function GET() {
-  const pupils = users.filter((u) => u.role === "pupil").map((u) => ({
-    id: u.id, name: u.name, email: u.email, prices: getPupilPrices(u.id),
-  }));
+  const users = await getUsers();
+  const pupils = await Promise.all(
+    users
+      .filter((u) => u.role === "pupil")
+      .map(async (u) => ({
+        id: u.id, name: u.name, email: u.email, prices: await getPupilPrices(u.id),
+      })),
+  );
   return NextResponse.json({ standard: STANDARD_PRICES, pupils });
 }
 
@@ -28,6 +33,6 @@ export async function POST(req: Request) {
   if (priceGbp !== null && (typeof priceGbp !== "number" || priceGbp < 0)) {
     return NextResponse.json({ error: "Price must be a number in £, or null to use the standard price." }, { status: 400 });
   }
-  setPupilPrice(pupilId, Number(durationMinutes), priceGbp ?? null);
-  return NextResponse.json({ pupilId, prices: getPupilPrices(pupilId) });
+  await setPupilPrice(pupilId, Number(durationMinutes), priceGbp ?? null);
+  return NextResponse.json({ pupilId, prices: await getPupilPrices(pupilId) });
 }

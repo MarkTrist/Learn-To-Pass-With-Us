@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { users, updateUser } from "../../../lib/data";
+import { getUsers, updateUser } from "../../../lib/data";
+import type { User } from "../../../lib/types";
 import { theoryExpiryDate, theoryExpired, daysUntilTheoryExpiry } from "../../../lib/theory";
 
 /**
@@ -21,7 +22,7 @@ import { theoryExpiryDate, theoryExpired, daysUntilTheoryExpiry } from "../../..
  *   instructor for that pupil — never trust a role from the body.
  *   Setting a check records when and by whom; unticking clears it.
  */
-function withTheory(pupil: (typeof users)[number]) {
+function withTheory(pupil: User) {
   return {
     ...pupil,
     theoryExpiryDate: theoryExpiryDate(pupil.theoryPassDate),
@@ -31,6 +32,7 @@ function withTheory(pupil: (typeof users)[number]) {
 }
 
 export async function GET() {
+  const users = await getUsers();
   const pupil = users.find((u) => u.role === "pupil");
   if (!pupil) return NextResponse.json({ error: "No pupil found." }, { status: 404 });
   return NextResponse.json({ pupil: withTheory(pupil) });
@@ -46,6 +48,7 @@ export async function PATCH(req: Request) {
     visionChecked?: boolean;
     checkedBy?: string;
   };
+  const users = await getUsers();
   const pupil = users.find((u) => u.id === (pupilId || "pupil-1") && u.role === "pupil")
     || users.find((u) => u.role === "pupil");
   if (!pupil) return NextResponse.json({ error: "Pupil not found." }, { status: 404 });
@@ -91,7 +94,7 @@ export async function PATCH(req: Request) {
     patch.visionCheckedBy = visionChecked ? (checkedBy || "Mark") : undefined;
   }
 
-  const updated = updateUser(pupil.id, patch);
+  const updated = await updateUser(pupil.id, patch);
   if (!updated) return NextResponse.json({ error: "Pupil not found." }, { status: 404 });
   return NextResponse.json({ pupil: withTheory(updated) });
 }

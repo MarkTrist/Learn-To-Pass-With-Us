@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { lessons, updateLesson } from "../../../lib/data";
+import { getLessonById, getLessons, updateLesson } from "../../../lib/data";
 import { getAvailability } from "../../../lib/availability";
 import { getPriceGbp } from "../../../lib/pricing";
 import { createBookedLesson } from "../../../lib/bookings";
@@ -7,6 +7,7 @@ import type { Lesson } from "../../../lib/types";
 
 /** GET /api/bookings — list booked lessons (demo: all lessons). */
 export async function GET() {
+  const lessons = await getLessons();
   return NextResponse.json({ lessons: lessons.filter((l) => l.status === "booked") });
 }
 
@@ -23,10 +24,10 @@ export async function POST(req: Request) {
   // Shared logic in lib/bookings.ts — it validates the input,
   // re-checks the slot against the full availability rules
   // (teaching hours, 1hr work buffer, flat 30-min gap, max 30-min
-  // travel) and works out the price server-side. The Stripe
-  // webhook uses the same function, so a paid lesson is created
-  // by exactly the same rules.
-  const result = createBookedLesson(body);
+  // travel) inside a database transaction and works out the price
+  // server-side. The Stripe webhook uses the same function, so a
+  // paid lesson is created by exactly the same rules.
+  const result = await createBookedLesson(body);
   if ("error" in result) {
     return NextResponse.json({ error: result.error }, { status: result.status });
   }
@@ -45,7 +46,7 @@ export async function PATCH(req: Request) {
     pickup?: string; dropoff?: string; status?: "cancelled" | "booked";
   };
   if (!id) return NextResponse.json({ error: "Lesson id is required." }, { status: 400 });
-  const existing = lessons.find((l) => l.id === id);
+  const existing = await getLessonById(id);
   if (!existing) return NextResponse.json({ error: "Lesson not found." }, { status: 404 });
   if (status !== "cancelled" && (date || startTime || durationMinutes || pickup || dropoff)) {
     const newDate = date || existing.date;
@@ -53,7 +54,7 @@ export async function PATCH(req: Request) {
     const newDuration = durationMinutes || existing.durationMinutes;
     const newPickup = pickup || existing.pickup;
     const newDropoff = dropoff || existing.dropoff || existing.pickup;
-    const slots = getAvailability(14, {
+    const slots = await getAvailability(14, {
       durationMinutes: newDuration, pickup: newPickup, dropoff: newDropoff,
       pupilId: existing.pupilId, excludeLessonId: id,
     });
@@ -67,13 +68,13 @@ export async function PATCH(req: Request) {
   if (startTime) patch.startTime = startTime;
   if (durationMinutes) {
     patch.durationMinutes = durationMinutes;
-    const existing = lessons.find((l) => l.id === id);
-    if (existing) patch.priceGbp = getPriceGbp(existing.pupilId, durationMinutes);
+    patch.priceGbp = await getPriceGbp(existing.pupilId, durationMinutes);
   }
   if (pickup) patch.pickup = pickup;
   if (dropoff) patch.dropoff = dropoff;
   if (status) patch.status = status;
-  const updated = updateLesson(id, patch);
+  const updated = await updateLesson(id, patch);
   if (!updated) return NextResponse.json({ error: "Lesson not found." }, { status: 404 });
+  const lessons = await getLessons();
   return NextResponse.json({ lesson: updated, lessons: lessons.filter((l) => l.status === "booked") });
 }

@@ -8,6 +8,6 @@ import { deleteUser } from "../../../lib/data";
  * database record, future lessons and messages.
  */
 export async function DELETE() {
-  deleteUser("pupil-1");
+  await deleteUser("pupil-1");
   return NextResponse.json({ deleted: true });
 }

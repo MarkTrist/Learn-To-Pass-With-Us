@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
-import { lessons } from "../../../../lib/data";
+import { findLessonByStripeSessionId } from "../../../../lib/data";
 
 /**
  * GET /api/stripe/verify?session_id=cs_… — look up a Stripe
@@ -27,7 +27,7 @@ export async function GET(req: Request) {
   try {
     const stripe = new Stripe(secret);
     const session = await stripe.checkout.sessions.retrieve(sessionId);
-    const lesson = lessons.find((l) => l.stripeSessionId === session.id) || null;
+    const lesson = (await findLessonByStripeSessionId(session.id)) || null;
     return NextResponse.json({
       paid: session.payment_status === "paid",
       paymentStatus: session.payment_status,

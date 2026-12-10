@@ -39,7 +39,7 @@ export async function POST(req: Request) {
   }
   const duration = [60, 90, 120].includes(Number(body.durationMinutes)) ? Number(body.durationMinutes) : 60;
   const pupil = pupilId || "pupil-1";
-  const priceGbp = getPriceGbp(pupil, duration);
+  const priceGbp = await getPriceGbp(pupil, duration);
 
   // Base URL for Stripe's redirect back to this site: NEXTAUTH_URL
   // in production (your Vercel domain), otherwise this request's origin.

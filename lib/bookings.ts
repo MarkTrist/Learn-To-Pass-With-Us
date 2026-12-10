@@ -1,5 +1,12 @@
-import { addLesson, lessons, users } from "./data";
-import { getAvailability } from "./availability";
+import {
+  findLessonByStripeSessionId,
+  findLessonByStripeSessionIdTx,
+  getUserById,
+  insertLessonTx,
+  listBookedLessonsForDateTx,
+} from "./data";
+import { runInTransaction } from "./db";
+import { checkSlot, getWorkShifts, shiftsForDate, toMinutes } from "./availability";
 import { getPriceGbp } from "./pricing";
 import type { Lesson } from "./types";
 
@@ -9,10 +16,19 @@ import type { Lesson } from "./types";
  * (POST /api/stripe/webhook), so a paid lesson is created by exactly
  * the same rules in both places.
  *
- * It re-checks the slot against the full availability rules
- * (teaching hours, 1hr work buffer, flat 30-min gap, max 30-min
- * travel) before saving anything, and refuses to create a duplicate
- * lesson for the same Stripe Checkout session.
+ * ATOMIC BOOKING: the availability re-check and the lesson insert
+ * happen inside ONE database transaction. Two pupils booking the
+ * same slot at the same moment can no longer both pass the check:
+ * the transaction takes an advisory lock for the lesson's date
+ * (pg_advisory_xact_lock, released automatically on COMMIT /
+ * ROLLBACK), so bookings for the same date are serialised, and the
+ * slot is re-checked against the lessons read inside the
+ * transaction — the check and the insert see exactly the same data.
+ * If the slot is no longer free, nothing is inserted and the same
+ * 409-style error today's code returns is returned instead.
+ * The lesson is also never created twice for the same Stripe
+ * Checkout session (stripe_session_id is UNIQUE; the insert is
+ * ON CONFLICT DO NOTHING and a concurrent duplicate is returned).
  */
 export interface BookingInput {
   date?: string;
@@ -26,9 +42,9 @@ export interface BookingInput {
   stripeSessionId?: string;
 }
 
-export function createBookedLesson(
+export async function createBookedLesson(
   input: BookingInput,
-): { lesson: Lesson } | { error: string; status: number } {
+): Promise<{ lesson: Lesson } | { error: string; status: number }> {
   const { date, startTime, pickup, dropoff, paymentMethod, stripeSessionId } = input;
   if (!date || !startTime || !pickup || !dropoff) {
     return { error: "Date, start time, pickup address and drop-off address are all required.", status: 400 };
@@ -40,40 +56,68 @@ export function createBookedLesson(
   // a lesson (e.g. Stripe retried the webhook), return it instead
   // of creating a second one.
   if (stripeSessionId) {
-    const existing = lessons.find((l) => l.stripeSessionId === stripeSessionId);
+    const existing = await findLessonByStripeSessionId(stripeSessionId);
     if (existing) return { lesson: existing };
   }
 
-  // Re-check the slot against the full availability rules.
-  const slots = getAvailability(14, { durationMinutes: duration, pickup, dropoff, pupilId: pupil });
-  const slot = slots.find((s) => s.date === date && s.startTime === startTime);
-  if (!slot || !slot.available) {
-    return {
-      error: slot?.reason ? `That slot is not available: ${slot.reason}.` : "That slot is not available.",
-      status: 409,
-    };
-  }
+  const pupilUser = await getUserById(pupil);
+  const priceGbp = await getPriceGbp(pupil, duration);
 
-  const pupilUser = users.find((u) => u.id === pupil);
-  const lesson: Lesson = {
-    id: `lesson-${Date.now()}`,
-    pupilId: pupil,
-    pupilName: pupilUser?.name || "Demo Pupil",
-    instructorId: "instructor-1",
-    date,
-    startTime,
-    durationMinutes: duration,
-    pickup,
-    dropoff,
-    status: "booked",
-    paymentMethod: paymentMethod === "cash" ? "cash" : "stripe",
-    paymentStatus: paymentMethod === "cash" ? "cash-due" : "paid",
-    priceGbp: getPriceGbp(pupil, duration),
-    stripeSessionId: stripeSessionId || undefined,
-    createdAt: new Date().toISOString(),
-  };
-  addLesson(lesson);
-  // Production: also create the event on BOOKED_LESSONS_CALENDAR_ID
-  // via the Google Calendar API here (see README).
-  return { lesson };
+  return runInTransaction(async (client) => {
+    // Serialise bookings for this date: while this transaction
+    // runs, no other booking for the same date can check or insert.
+    await client.sql`SELECT pg_advisory_xact_lock(hashtext(${date}))`;
+
+    // Re-check the slot against the full availability rules
+    // (teaching hours, 1hr work buffer, flat 30-min gap, max
+    // 30-min travel), using the lessons read inside this
+    // transaction — so the check sees any booking that committed
+    // just before this one.
+    const dayLessons = await listBookedLessonsForDateTx(client, date);
+    const dayShifts = shiftsForDate(date, getWorkShifts());
+    const check = checkSlot(toMinutes(startTime), duration, dayLessons, dayShifts, {
+      durationMinutes: duration,
+      pickup,
+      dropoff,
+      pupilId: pupil,
+    });
+    if (!check.available) {
+      return {
+        error: check.reason ? `That slot is not available: ${check.reason}.` : "That slot is not available.",
+        status: 409,
+      };
+    }
+
+    const lesson: Lesson = {
+      id: `lesson-${Date.now()}`,
+      pupilId: pupil,
+      pupilName: pupilUser?.name || "Demo Pupil",
+      instructorId: "instructor-1",
+      date,
+      startTime,
+      durationMinutes: duration,
+      pickup,
+      dropoff,
+      status: "booked",
+      paymentMethod: paymentMethod === "cash" ? "cash" : "stripe",
+      paymentStatus: paymentMethod === "cash" ? "cash-due" : "paid",
+      priceGbp,
+      stripeSessionId: stripeSessionId || undefined,
+      createdAt: new Date().toISOString(),
+    };
+    const inserted = await insertLessonTx(client, lesson);
+    if (!inserted) {
+      // A lesson for this Stripe session was created concurrently
+      // (the idempotency check above raced with another request).
+      // Return that lesson instead of creating a duplicate.
+      if (stripeSessionId) {
+        const existing = await findLessonByStripeSessionIdTx(client, stripeSessionId);
+        if (existing) return { lesson: existing };
+      }
+      return { error: "That slot is not available.", status: 409 };
+    }
+    // Production: also create the event on BOOKED_LESSONS_CALENDAR_ID
+    // via the Google Calendar API here (see README).
+    return { lesson: inserted };
+  });
 }
