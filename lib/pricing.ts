@@ -122,3 +122,17 @@ export async function setPupilPrice(
 ): Promise<void> {
   await setPupilPriceDb(pupilId, durationMinutes, priceGbp);
 }
+
+/**
+ * Price of the paid remainder of a split lesson: the minutes not
+ * covered by banked hours, charged at the pupil's hourly rate
+ * (custom 1-hour price if set, else standard), pro-rata and
+ * rounded to whole pounds. E.g. 60 uncovered minutes at £40/hr
+ * = £40; 30 uncovered = £20. £0 while lessons are free.
+ */
+export async function getRemainderPriceGbp(pupilId: string, remainderMinutes: number): Promise<number> {
+  if (remainderMinutes <= 0) return 0;
+  if ((await getInstructorStatus()) === "free") return 0;
+  const hourly = await getHourlyRateGbp(pupilId);
+  return Math.round((hourly * remainderMinutes) / 60);
+}

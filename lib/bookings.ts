@@ -13,7 +13,7 @@ import { runInTransaction } from "./db";
 import { blocksForDate, checkSlot, getWorkShifts, shiftsForDate, toMinutes } from "./availability";
 import { createBookedLessonEvent, isBookedLessonsConfigured } from "./google-calendar";
 import { getInstructorStatus } from "./data";
-import { getPriceGbp } from "./pricing";
+import { getPriceGbp, getRemainderPriceGbp } from "./pricing";
 import type { Lesson } from "./types";
 
 /**
@@ -42,8 +42,18 @@ export interface BookingInput {
   durationMinutes?: number;
   pickup?: string;
   dropoff?: string;
-  /** "block" pays from the pupil's bought hours (see HourCredit). */
+  /** "block" uses the pupil's banked hours first (see HourCredit).
+   * If the balance covers only part of the lesson, the rest is a
+   * paid remainder (split lesson) — see remainderPayment. */
   paymentMethod?: "stripe" | "cash" | "free" | "block";
+  /** How the uncovered remainder of a split lesson is paid.
+   * Defaults to cash. Ignored when hours cover the whole lesson
+   * or lessons are free. */
+  remainderPayment?: "cash" | "stripe";
+  /** Remainder amount already charged by Stripe (webhook only),
+   * so the lesson records what was actually paid even if the
+   * balance moved between checkout and webhook. */
+  paidRemainderGbp?: number;
   pupilId?: string;
   /** Stripe Checkout session id, when the lesson was paid by card. */
   stripeSessionId?: string;
@@ -97,12 +107,15 @@ export async function createBookedLesson(
   if (!pupilUser || pupilUser.role !== "pupil") {
     return { error: "Please log in as a pupil to book a lesson.", status: 401 };
   }
-  // Booking against a block of lessons: the lesson itself costs
-  // £0 (the block was paid for up front, or added free while the
-  // instructor trains) and its minutes are drawn from the pupil's
-  // hours balance inside the transaction below.
+  // Booking against banked hours: hours are used first, up to the
+  // whole lesson. If the balance covers only part of it, the rest
+  // is a paid remainder (split lesson) — e.g. 1 banked hour left,
+  // 2-hour lesson, qualified: 1hr from the block, 1hr to pay.
+  // While lessons are free the remainder is free too. The exact
+  // draw is worked out inside the transaction below, under the
+  // per-pupil lock, from the balance at that moment.
   const payFromBlock = paymentMethod === "block";
-  const priceGbp = payFromBlock ? 0 : await getPriceGbp(pupil, duration);
+  const fullPriceGbp = payFromBlock ? 0 : await getPriceGbp(pupil, duration);
 
   // Work shifts for the day are read BEFORE the transaction, so the
   // advisory lock below is not held during a Google Calendar call.
@@ -117,16 +130,25 @@ export async function createBookedLesson(
     await client.sql`SELECT pg_advisory_xact_lock(hashtext(${date}))`;
     // Paying from a block also serialises on the pupil, so two
     // bookings on different dates cannot both draw the same hours.
+    let hoursDrawn = 0;
     if (payFromBlock) {
       await client.sql`SELECT pg_advisory_xact_lock(hashtext(${`hours:${pupil}`}))`;
       const balance = await getHoursBalanceMinutesTx(client, pupil);
-      if (balance < duration) {
+      if (balance <= 0) {
         return {
-          error: `Not enough hours left — ${Math.floor(balance / 60)}h ${balance % 60}m still to take, and this lesson is ${duration} minutes. Buy another block or pay for this lesson instead.`,
+          error: "No hours left to use — add or buy a block of 10 lessons, or pay for this lesson instead.",
           status: 409,
         };
       }
+      hoursDrawn = Math.min(balance, duration);
     }
+    const remainderMinutes = payFromBlock ? duration - hoursDrawn : 0;
+    const priceGbp = payFromBlock
+      ? input.paidRemainderGbp !== undefined
+        ? input.paidRemainderGbp
+        : await getRemainderPriceGbp(pupil, remainderMinutes)
+      : fullPriceGbp;
+    const remainderByCard = payFromBlock && remainderMinutes > 0 && input.remainderPayment === "stripe";
 
     // Re-check the slot against the full availability rules
     // (teaching hours, 1hr work buffer, flat 30-min gap, max
@@ -159,8 +181,21 @@ export async function createBookedLesson(
       dropoff,
       status: "booked",
       paymentMethod: payFromBlock ? "block" : paymentMethod === "cash" ? "cash" : paymentMethod === "free" ? "free" : "stripe",
-      paymentStatus: payFromBlock ? "paid" : paymentMethod === "cash" ? "cash-due" : paymentMethod === "free" ? "free" : "paid",
+      paymentStatus: payFromBlock
+        ? remainderMinutes === 0 || priceGbp === 0
+          ? isFree
+            ? "free"
+            : "paid"
+          : remainderByCard
+            ? "paid"
+            : "cash-due"
+        : paymentMethod === "cash"
+          ? "cash-due"
+          : paymentMethod === "free"
+            ? "free"
+            : "paid",
       priceGbp,
+      hoursDrawnMinutes: hoursDrawn,
       stripeSessionId: stripeSessionId || undefined,
       createdAt: new Date().toISOString(),
     };
@@ -175,14 +210,14 @@ export async function createBookedLesson(
       }
       return { error: "That slot is not available.", status: 409 };
     }
-    // Draw the lesson's minutes from the pupil's block hours, in
-    // the same transaction — the balance was checked above under
-    // the per-pupil lock, so it cannot go negative.
-    if (payFromBlock) {
+    // Draw the covered minutes from the pupil's banked hours, in
+    // the same transaction — the balance was read above under the
+    // per-pupil lock, so it cannot go negative.
+    if (payFromBlock && hoursDrawn > 0) {
       await insertHourCreditTx(client, {
         id: `hours-${Date.now()}-${inserted.id}`,
         pupilId: pupil,
-        minutes: -duration,
+        minutes: -hoursDrawn,
         amountGbp: 0,
         kind: "lesson",
         lessonId: inserted.id,

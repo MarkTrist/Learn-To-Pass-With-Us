@@ -101,8 +101,14 @@ export interface Lesson {
   status: LessonStatus;
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
-  /** Price in GBP, e.g. 40 for a 1-hour lesson. */
+  /** Price in GBP, e.g. 40 for a 1-hour lesson. For a split
+   * lesson (part banked hours, part paid) this is only the
+   * paid remainder. */
   priceGbp: number;
+  /** Minutes drawn from the pupil's banked block hours for this
+   * lesson (0 when none). May be less than the duration on a
+   * split lesson; cancelling refunds exactly this many. */
+  hoursDrawnMinutes?: number;
   notes?: string;
   /** Stripe Checkout session id, when the lesson was paid by card.
    * Used by the Stripe webhook to avoid creating the same lesson

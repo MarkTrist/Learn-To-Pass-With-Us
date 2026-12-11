@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
-import { getPriceGbp } from "../../../../lib/pricing";
-import { getInstructorStatus, getUserById } from "../../../../lib/data";
+import { getPriceGbp, getRemainderPriceGbp } from "../../../../lib/pricing";
+import { getHoursBalanceMinutes, getInstructorStatus, getUserById } from "../../../../lib/data";
 
 /**
  * POST /api/stripe/checkout — create a real Stripe Checkout session.
@@ -53,7 +53,17 @@ export async function POST(req: Request) {
   }
   const duration = [60, 90, 120].includes(Number(body.durationMinutes)) ? Number(body.durationMinutes) : 60;
   const pupil = pupilUser.id;
-  const priceGbp = await getPriceGbp(pupil, duration);
+  // Split lesson: banked hours cover part of the lesson and the
+  // card pays only the uncovered remainder. The exact draw is
+  // reworked in the webhook transaction; the charged remainder is
+  // carried in metadata so the lesson records what was paid.
+  const useHours = body.paymentMethod === "block";
+  const balance = useHours ? await getHoursBalanceMinutes(pupil) : 0;
+  const hoursDrawn = useHours ? Math.min(balance, duration) : 0;
+  const remainderMinutes = duration - hoursDrawn;
+  const priceGbp = useHours
+    ? await getRemainderPriceGbp(pupil, remainderMinutes)
+    : await getPriceGbp(pupil, duration);
   if (priceGbp <= 0) {
     return NextResponse.json({ error: "Lessons are currently free — no payment is needed." }, { status: 400 });
   }
@@ -72,7 +82,9 @@ export async function POST(req: Request) {
             currency: "gbp",
             unit_amount: priceGbp * 100,
             product_data: {
-              name: `Driving lesson — ${duration} minutes`,
+              name: useHours
+                ? `Driving lesson remainder — ${remainderMinutes} minutes to pay (${hoursDrawn} minutes from your block hours)`
+                : `Driving lesson — ${duration} minutes`,
               description: `${date} at ${startTime} · Pickup: ${pickup}`,
             },
           },
@@ -90,7 +102,9 @@ export async function POST(req: Request) {
         pickup: pickup.slice(0, 500),
         dropoff: dropoff.slice(0, 500),
         pupilId: pupil,
-        paymentMethod: "stripe",
+        paymentMethod: useHours ? "block" : "stripe",
+        remainderPayment: "stripe",
+        remainderGbp: String(priceGbp),
       },
     });
     return NextResponse.json({ url: session.url, sessionId: session.id });

@@ -198,7 +198,9 @@ async function lessonEventBody(lesson: Lesson): Promise<calendar_v3.Schema$Event
         ? "Price: Free — booked against a block of lessons (no payment taken while your instructor trains)"
         : "Price: Free — no payment taken while your instructor trains"
       : lesson.paymentMethod === "block"
-        ? `Price: ${payment} (hours drawn from their block)`
+        ? lesson.priceGbp > 0
+          ? `Price: £${lesson.priceGbp} ${lesson.paymentStatus === "paid" ? "paid" : "cash due on the day"} — rest from their block hours`
+          : `Price: ${payment} (hours drawn from their block)`
         : `Price: £${lesson.priceGbp} — ${payment}`;
   return {
     summary: `Driving lesson — ${lesson.pupilName}`,

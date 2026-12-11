@@ -70,6 +70,7 @@ function rowToLesson(r: Record<string, unknown>): Lesson {
     paymentMethod: r.payment_method as Lesson["paymentMethod"],
     paymentStatus: r.payment_status as Lesson["paymentStatus"],
     priceGbp: Number(r.price_gbp),
+    hoursDrawnMinutes: Number(r.hours_drawn_minutes) || 0,
     notes: (r.notes as string) || undefined,
     stripeSessionId: (r.stripe_session_id as string) || undefined,
     googleEventId: (r.google_event_id as string) || undefined,
@@ -252,13 +253,13 @@ export async function findLessonByStripeSessionIdTx(
 export async function addLesson(lesson: Lesson): Promise<Lesson> {
   await ensureSchema();
   const { rows } = await sql`
-    INSERT INTO lessons (id, pupil_id, pupil_name, instructor_id, date, start_time, duration_minutes, pickup, dropoff, status, payment_method, payment_status, price_gbp, notes, stripe_session_id, google_event_id, created_at)
+    INSERT INTO lessons (id, pupil_id, pupil_name, instructor_id, date, start_time, duration_minutes, pickup, dropoff, status, payment_method, payment_status, price_gbp, notes, stripe_session_id, google_event_id, hours_drawn_minutes, created_at)
     VALUES (
       ${lesson.id}, ${lesson.pupilId}, ${lesson.pupilName}, ${lesson.instructorId},
       ${lesson.date}, ${lesson.startTime}, ${lesson.durationMinutes},
       ${lesson.pickup}, ${lesson.dropoff ?? null}, ${lesson.status},
       ${lesson.paymentMethod}, ${lesson.paymentStatus}, ${lesson.priceGbp},
-      ${lesson.notes ?? null}, ${lesson.stripeSessionId ?? null}, ${lesson.googleEventId ?? null}, ${lesson.createdAt}
+      ${lesson.notes ?? null}, ${lesson.stripeSessionId ?? null}, ${lesson.googleEventId ?? null}, ${lesson.hoursDrawnMinutes ?? 0}, ${lesson.createdAt}
     )
     ON CONFLICT (id) DO NOTHING
     RETURNING *`;
@@ -273,13 +274,13 @@ export async function addLesson(lesson: Lesson): Promise<Lesson> {
 /** Insert inside a transaction. Returns null if the lesson already exists (id or Stripe session). */
 export async function insertLessonTx(client: DbClient, lesson: Lesson): Promise<Lesson | null> {
   const { rows } = await client.sql`
-    INSERT INTO lessons (id, pupil_id, pupil_name, instructor_id, date, start_time, duration_minutes, pickup, dropoff, status, payment_method, payment_status, price_gbp, notes, stripe_session_id, google_event_id, created_at)
+    INSERT INTO lessons (id, pupil_id, pupil_name, instructor_id, date, start_time, duration_minutes, pickup, dropoff, status, payment_method, payment_status, price_gbp, notes, stripe_session_id, google_event_id, hours_drawn_minutes, created_at)
     VALUES (
       ${lesson.id}, ${lesson.pupilId}, ${lesson.pupilName}, ${lesson.instructorId},
       ${lesson.date}, ${lesson.startTime}, ${lesson.durationMinutes},
       ${lesson.pickup}, ${lesson.dropoff ?? null}, ${lesson.status},
       ${lesson.paymentMethod}, ${lesson.paymentStatus}, ${lesson.priceGbp},
-      ${lesson.notes ?? null}, ${lesson.stripeSessionId ?? null}, ${lesson.googleEventId ?? null}, ${lesson.createdAt}
+      ${lesson.notes ?? null}, ${lesson.stripeSessionId ?? null}, ${lesson.googleEventId ?? null}, ${lesson.hoursDrawnMinutes ?? 0}, ${lesson.createdAt}
     )
     ON CONFLICT DO NOTHING
     RETURNING *`;
@@ -302,6 +303,7 @@ const LESSON_COLUMNS: Record<string, string> = {
   notes: "notes",
   stripeSessionId: "stripe_session_id",
   googleEventId: "google_event_id",
+  hoursDrawnMinutes: "hours_drawn_minutes",
 };
 
 export async function updateLesson(id: string, patch: Partial<Lesson>): Promise<Lesson | null> {

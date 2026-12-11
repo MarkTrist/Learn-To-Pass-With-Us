@@ -60,6 +60,14 @@ export default function BookPage() {
   // from /api/hours. Null until loaded; only fetched once lessons
   // are chargeable.
   const [balanceMinutes, setBalanceMinutes] = useState<number | null>(null);
+  // Block price / hourly rate for the pupil being booked for
+  // (from /api/hours), for the block card on this page.
+  const [blockPriceGbp, setBlockPriceGbp] = useState<number | null>(null);
+  const [hourlyRateGbp, setHourlyRateGbp] = useState<number | null>(null);
+  const [blockBusy, setBlockBusy] = useState(false);
+  const [blockMessage, setBlockMessage] = useState("");
+  // How the uncovered remainder of a split lesson is paid.
+  const [remainderPayment, setRemainderPayment] = useState<"stripe" | "cash">("stripe");
   // Pickup / drop-off are derived from the pickers below: either a
   // saved address, or the address the pupil types in.
   const [pickupChoice, setPickupChoice] = useState("");
@@ -87,6 +95,7 @@ export default function BookPage() {
     pickup: string;
     dropoff: string;
     priceGbp: number;
+    hoursDrawnMinutes?: number;
     paymentMethod: string;
     pupilName: string;
   } | null>(null);
@@ -215,12 +224,22 @@ export default function BookPage() {
     if (!bookingPupilId) { setBalanceMinutes(null); return; }
     fetch(`/api/hours?pupilId=${encodeURIComponent(bookingPupilId)}`)
       .then((r) => r.json())
-      .then((d) => setBalanceMinutes(typeof d.balanceMinutes === "number" ? d.balanceMinutes : null))
+      .then((d) => {
+        setBalanceMinutes(typeof d.balanceMinutes === "number" ? d.balanceMinutes : null);
+        setBlockPriceGbp(typeof d.blockPriceGbp === "number" ? d.blockPriceGbp : null);
+        setHourlyRateGbp(typeof d.hourlyRateGbp === "number" ? d.hourlyRateGbp : null);
+      })
       .catch(() => setBalanceMinutes(null));
   }
   useEffect(refreshBalance, [bookingPupilId]);
 
-  const canPayFromHours = balanceMinutes !== null && balanceMinutes >= duration;
+  const hasHours = balanceMinutes !== null && balanceMinutes > 0;
+  // Split lesson: banked hours cover as much as they can; the
+  // rest is the paid remainder (free while lessons are free).
+  const hoursCover = hasHours ? Math.min(balanceMinutes ?? 0, duration) : 0;
+  const remainderMinutes = duration - hoursCover;
+  const remainderPrice = Math.round(((hourlyRateGbp ?? prices[60] ?? 40) * remainderMinutes) / 60);
+  const canPayFromHours = hasHours;
   // What will actually be charged: a "block" choice stops being
   // valid the moment the balance no longer covers the lesson
   // (longer length picked, hours just spent), so fall back to
@@ -235,16 +254,15 @@ export default function BookPage() {
           : "stripe"
       : payment;
 
-  // Default payment: block hours when the balance covers the
-  // lesson; otherwise free while lessons are free, card for
-  // pupils, cash for the instructor (the pupil isn't there to
-  // pay by card). Runs when the balance, length, role or free
-  // status changes — a manual choice stands until one of those
-  // changes.
+  // Default payment: banked hours first whenever the pupil has
+  // any (split lesson if they cover only part); otherwise free
+  // while lessons are free, card for pupils, cash for the
+  // instructor (the pupil isn't there to pay by card).
   useEffect(() => {
     if (canPayFromHours) setPayment("block");
     else if (isFree) setPayment("free");
     else setPayment(isInstructor ? "cash" : "stripe");
+    setRemainderPayment(isInstructor ? "cash" : "stripe");
   }, [canPayFromHours, isInstructor, isFree]);
 
   const pickup = pickupChoice === OTHER_ADDRESS ? pickupOther : pickupChoice;
@@ -275,6 +293,34 @@ export default function BookPage() {
 
   const availableSlots = slots.filter((s) => s.available);
 
+  // Add a free block (while lessons are free) or buy one (once
+  // charging, pupil only — the instructor can't pay by card for
+  // them) without leaving the booking page.
+  async function addBlock() {
+    if (!bookingPupilId) return;
+    setBlockBusy(true); setBlockMessage("");
+    try {
+      if (isFree) {
+        const res = await fetch("/api/hours/free-block", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pupilId: bookingPupilId }),
+        });
+        const d = await res.json();
+        if (!res.ok) { setBlockMessage(d.error || "Could not add the free block."); return; }
+        setBlockMessage(`Free block added — ${isInstructor ? "they now have" : "you now have"} ${formatHoursLeft(d.balanceMinutes)} still to take.`);
+        refreshBalance();
+      } else {
+        const res = await fetch("/api/stripe/block-checkout", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pupilId: bookingPupilId }),
+        });
+        const d = await res.json();
+        if (d.url) { window.location.href = d.url; return; }
+        setBlockMessage(d.error || "Could not start the block payment.");
+      }
+    } finally { setBlockBusy(false); }
+  }
+
   async function book(e: React.FormEvent) {
     e.preventDefault();
     setMessage("");
@@ -282,8 +328,9 @@ export default function BookPage() {
       setMessage(isInstructor ? "Choose a pupil to book a lesson for." : "Please log in as a pupil to book a lesson.");
       return;
     }
-    const body = { date, startTime: time, durationMinutes: duration, pickup: pickup.trim(), dropoff: dropoff.trim(), pupilId: bookingPupilId, paymentMethod: effectivePayment };
-    if (!isFree && effectivePayment === "stripe") {
+    const body = { date, startTime: time, durationMinutes: duration, pickup: pickup.trim(), dropoff: dropoff.trim(), pupilId: bookingPupilId, paymentMethod: effectivePayment, remainderPayment };
+    const splitByCard = effectivePayment === "block" && remainderMinutes > 0 && remainderPayment === "stripe" && !isInstructor;
+    if (!isFree && (effectivePayment === "stripe" || splitByCard)) {
       const res = await fetch("/api/stripe/checkout", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -310,6 +357,7 @@ export default function BookPage() {
       pickup: pickup.trim(),
       dropoff: dropoff.trim(),
       priceGbp: data.lesson?.priceGbp ?? price,
+      hoursDrawnMinutes: data.lesson?.hoursDrawnMinutes ?? 0,
       paymentMethod: data.lesson?.paymentMethod ?? effectivePayment,
       pupilName: bookingPupilName,
     });
@@ -363,6 +411,27 @@ export default function BookPage() {
     <div>
       <h1>{isInstructor ? "Book a lesson for a pupil" : "Book a lesson"}</h1>
       <p className="muted">Lessons start from 7am, with the last lesson starting at 6pm. {isFree ? "Lessons are currently free of charge — no payment is needed. The prices below will apply once your instructor is qualified." : `Prices: 1 hour £${prices[60]} · 1.5 hours £${prices[90]} · 2 hours £${prices[120]} — ${isInstructor ? "a pupil's own price, if you set one for them, is" : "your instructor may have set a different price for you, which is"} applied at booking.`} Choose {isInstructor ? "the pupil and their" : "your"} pickup and drop-off addresses first, then times will appear: there is a flat 30 minutes between lessons for different pupils (the same pupil may book back-to-back), and travel time between lessons must be no more than 30 min.</p>
+      {bookingPupilId && balanceMinutes !== null && (
+        <div className="card" style={{ marginBottom: 16 }}>
+          <h2>Block of 10 lessons</h2>
+          <p className="muted">
+            {isInstructor ? "They have" : "You have"} <strong>{formatHoursLeft(balanceMinutes)}</strong> of block hours still to take.
+            {isFree
+              ? " While lessons are free, a block of 10 lessons (10 hours) is free too — add it to the balance and book lessons against it. Once it's used up, another free block can be added. Banked hours stay yours to use once your instructor is qualified."
+              : ` A block is 10 hours${blockPriceGbp !== null ? ` for £${blockPriceGbp} (10% off the hourly rate)` : ""}, added to the balance straight away — book lessons against it whenever suits, and cancelling gives the hours back.`}
+          </p>
+          {isFree && balanceMinutes > 0 ? (
+            <p className="muted">Once those hours are used up, another free block can be added here.</p>
+          ) : isInstructor && !isFree ? (
+            <p className="muted">Pupils buy blocks themselves by card from this page or My Hours; cash blocks can be added from their profile on the Pupils page.</p>
+          ) : (
+            <button type="button" onClick={addBlock} disabled={blockBusy}>
+              {isFree ? "Add free block of 10 lessons" : `Buy block of 10 lessons${blockPriceGbp !== null ? ` — £${blockPriceGbp}` : ""}`}
+            </button>
+          )}
+          {blockMessage && <p>{blockMessage}</p>}
+        </div>
+      )}
       <form onSubmit={book} className="card">
         {isInstructor && (
           <>
@@ -477,19 +546,30 @@ export default function BookPage() {
             <label>{isFree ? "Block hours" : "Payment"}</label>
             <select value={effectivePayment} onChange={(e) => setPayment(e.target.value as "stripe" | "cash" | "block" | "free")}>
               {canPayFromHours && (
-                <option value="block">{isInstructor ? "Use their hours" : "Use my hours"} ({formatHoursLeft(balanceMinutes ?? 0)} left)</option>
+                <option value="block">
+                  {isInstructor ? "Use their hours" : "Use my hours"} first ({formatHoursLeft(balanceMinutes ?? 0)} left)
+                  {remainderMinutes > 0 ? ` — ${formatHoursLeft(hoursCover)} from hours, ${formatHoursLeft(remainderMinutes)} ${isFree ? "free" : "to pay"}` : ""}
+                </option>
               )}
               {isFree && <option value="free">{isInstructor ? "Free lesson (keep their hours)" : "Free lesson (keep my hours)"}</option>}
               {!isFree && !isInstructor && <option value="stripe">Pay by card (Stripe)</option>}
               {!isFree && <option value="cash">{isInstructor ? "Cash on the day" : "Pay cash on the day"}</option>}
             </select>
-            {balanceMinutes !== null && balanceMinutes > 0 && balanceMinutes < duration && (
-              <p className="muted">{isInstructor ? "They have" : "You have"} {formatHoursLeft(balanceMinutes)} of block hours left — not enough for this lesson length.</p>
+            {effectivePayment === "block" && remainderMinutes > 0 && !isFree && (
+              <>
+                <label>Pay the remaining {formatHoursLeft(remainderMinutes)} (£{remainderPrice}) by</label>
+                <select value={remainderPayment} onChange={(e) => setRemainderPayment(e.target.value as "stripe" | "cash")}>
+                  {!isInstructor && <option value="stripe">Card (Stripe)</option>}
+                  <option value="cash">Cash on the day</option>
+                </select>
+              </>
             )}
             <p className="muted">
               {duration === 60 ? "1 hour" : duration === 90 ? "1.5 hours" : "2 hours"}:{" "}
               {effectivePayment === "block"
-                ? `booked against ${isInstructor ? "their" : "your"} block hours (${formatHoursLeft((balanceMinutes ?? 0) - duration)} left afterwards)${isFree ? " — free while your instructor trains" : ""}.`
+                ? remainderMinutes > 0
+                  ? `${formatHoursLeft(hoursCover)} from ${isInstructor ? "their" : "your"} block hours, ${formatHoursLeft(remainderMinutes)} ${isFree ? `free while ${isInstructor ? "you train" : "your instructor trains"}` : `to pay (£${remainderPrice}${remainderPayment === "cash" || isInstructor ? ", cash due on the day" : " by card"})`} (${formatHoursLeft((balanceMinutes ?? 0) - hoursCover)} of hours left afterwards).`
+                  : `booked against ${isInstructor ? "their" : "your"} block hours (${formatHoursLeft((balanceMinutes ?? 0) - duration)} left afterwards)${isFree ? " — free while your instructor trains" : ""}.`
                 : effectivePayment === "free"
                   ? `Free — no payment is taken while ${isInstructor ? "you train" : "your instructor trains"}, and ${isInstructor ? "their" : "your"} block hours stay untouched.`
                   : `£${price} (or ${isInstructor ? "their" : "your"} own price, if ${isInstructor ? "you" : "your instructor"} set one). Cash lessons are marked “cash due” until paid in person.`}
@@ -533,7 +613,9 @@ export default function BookPage() {
               Pickup: {bookedLesson.pickup}<br />
               Drop-off: {bookedLesson.dropoff}<br />
               {bookedLesson.paymentMethod === "block"
-                ? `Booked against ${isInstructor ? "their" : "your"} block hours${isFree ? " — free while your instructor trains" : ""}.`
+                ? (bookedLesson.hoursDrawnMinutes ?? 0) > 0 && (bookedLesson.hoursDrawnMinutes ?? 0) < bookedLesson.durationMinutes
+                  ? `${formatHoursLeft(bookedLesson.hoursDrawnMinutes ?? 0)} from ${isInstructor ? "their" : "your"} block hours, ${formatHoursLeft(bookedLesson.durationMinutes - (bookedLesson.hoursDrawnMinutes ?? 0))} ${isFree ? "free" : `to pay — £${bookedLesson.priceGbp} cash due on the day`}.`
+                  : `Booked against ${isInstructor ? "their" : "your"} block hours${isFree ? " — free while your instructor trains" : ""}.`
                 : bookedLesson.paymentMethod === "free" || isFree
                   ? "Free — no payment is needed."
                   : `£${bookedLesson.priceGbp} — cash due on the day${isInstructor ? "." : ", please bring it with you."}`}

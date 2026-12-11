@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { addHourCredit, getHoursBalanceMinutes, getLessonById, getLessons, updateLesson } from "../../../lib/data";
 import { getAvailability } from "../../../lib/availability";
-import { getPriceGbp } from "../../../lib/pricing";
+import { getPriceGbp, getRemainderPriceGbp } from "../../../lib/pricing";
 import { createBookedLesson, syncLessonToCalendar } from "../../../lib/bookings";
 import { deleteBookedLessonEvent, isBookedLessonsConfigured, updateBookedLessonEvent } from "../../../lib/google-calendar";
 import type { Lesson } from "../../../lib/types";
@@ -95,7 +95,8 @@ export async function PATCH(req: Request) {
     if (paymentStatus !== "paid") {
       return NextResponse.json({ error: "paymentStatus must be \"paid\"." }, { status: 400 });
     }
-    if (existing.paymentMethod !== "cash") {
+    // Cash lessons, and split lessons whose remainder is cash due.
+    if (existing.paymentMethod !== "cash" && !(existing.paymentMethod === "block" && existing.paymentStatus === "cash-due")) {
       return NextResponse.json({ error: "Only a cash lesson can be marked as paid." }, { status: 400 });
     }
     if (existing.status === "cancelled") {
@@ -117,35 +118,43 @@ export async function PATCH(req: Request) {
       return NextResponse.json({ error: slot?.reason ? `That amended time is not available: ${slot.reason}.` : "That amended time is not available." }, { status: 409 });
     }
   }
-  // Block hours: a lesson paid from a block drew minutes from the
-  // pupil's balance when booked. Cancelling refunds them;
-  // amending the length adjusts the difference (drawing more
-  // needs enough balance left). Checked before anything changes.
+  // Banked hours: a lesson using hours drew minutes from the
+  // pupil's balance when booked (hoursDrawnMinutes; older block
+  // lessons drew their whole duration). Cancelling refunds exactly
+  // what was drawn. Amending the length re-splits the lesson:
+  // hours cover as much as the balance allows, the rest is the
+  // paid remainder. Checked before anything changes.
   const isBlock = existing.paymentMethod === "block";
+  const drawnBefore = isBlock ? existing.hoursDrawnMinutes || existing.durationMinutes : 0;
   let hoursDelta = 0; // positive refunds the pupil, negative draws
+  let drawnAfter = drawnBefore;
   if (isBlock && status === "cancelled" && existing.status !== "cancelled") {
-    hoursDelta = existing.durationMinutes;
+    hoursDelta = drawnBefore;
   } else if (
     isBlock && durationMinutes && durationMinutes !== existing.durationMinutes && status !== "cancelled"
   ) {
-    hoursDelta = existing.durationMinutes - durationMinutes;
-    if (hoursDelta < 0) {
-      const balance = await getHoursBalanceMinutes(existing.pupilId);
-      if (balance < -hoursDelta) {
-        return NextResponse.json(
-          { error: `Not enough hours left to make this lesson longer — ${Math.floor(balance / 60)}h ${balance % 60}m still to take.` },
-          { status: 409 },
-        );
-      }
-    }
+    const balance = await getHoursBalanceMinutes(existing.pupilId);
+    drawnAfter = Math.min(balance + drawnBefore, durationMinutes);
+    hoursDelta = drawnBefore - drawnAfter;
   }
   const patch: Partial<Lesson> = {};
   if (date) patch.date = date;
   if (startTime) patch.startTime = startTime;
   if (durationMinutes) {
     patch.durationMinutes = durationMinutes;
-    // Block lessons keep price £0 — the block was paid up front.
-    if (!isBlock) patch.priceGbp = await getPriceGbp(existing.pupilId, durationMinutes);
+    if (!isBlock) {
+      patch.priceGbp = await getPriceGbp(existing.pupilId, durationMinutes);
+    } else if (durationMinutes !== existing.durationMinutes) {
+      // Re-split: record the new draw and reprice the remainder.
+      // A remainder already paid by card keeps its price (any
+      // difference is settled between instructor and pupil);
+      // cash-due and free remainders are repriced.
+      patch.hoursDrawnMinutes = drawnAfter;
+      if (existing.paymentStatus !== "paid" || existing.priceGbp === 0) {
+        patch.priceGbp = await getRemainderPriceGbp(existing.pupilId, durationMinutes - drawnAfter);
+        patch.paymentStatus = patch.priceGbp > 0 ? "cash-due" : existing.paymentStatus === "cash-due" ? "paid" : existing.paymentStatus;
+      }
+    }
   }
   if (pickup) patch.pickup = pickup;
   if (dropoff) patch.dropoff = dropoff;

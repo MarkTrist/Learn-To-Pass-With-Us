@@ -198,7 +198,7 @@ export default function SchedulePage() {
         <div key={lesson.id} className="card">
           <h2>{formatDateShort(lesson.date)} at {lesson.startTime} — {lesson.durationMinutes} minutes</h2>
           <p>Pupil: {lesson.pupilName} · Pickup: {lesson.pickup}</p>
-          <p>Payment: {lesson.paymentMethod === "free" ? "Free — no payment" : lesson.paymentMethod === "block" ? "Booked against a block of lessons" : `${lesson.paymentMethod === "cash" ? "Cash due on the day" : "Paid by card"} · £${lesson.priceGbp}`}</p>
+          <p>Payment: {lesson.paymentMethod === "free" ? "Free — no payment" : lesson.paymentMethod === "block" ? (lesson.priceGbp > 0 ? `Part block hours · £${lesson.priceGbp} ${lesson.paymentStatus === "paid" ? "paid" : "cash due on the day"}` : "Booked against a block of lessons") : `${lesson.paymentMethod === "cash" ? "Cash due on the day" : "Paid by card"} · £${lesson.priceGbp}`}</p>
           {lesson.notes && <p className="muted">{lesson.notes}</p>}
           <AddToCalendar lesson={lesson} />
           {amendingId === lesson.id ? (
@@ -215,7 +215,7 @@ export default function SchedulePage() {
               {session?.role === "instructor" && (
                 <>
                   {" "}<button type="button" onClick={() => markDone(lesson.id)}>Lesson done</button>
-                  {lesson.paymentMethod === "cash" && lesson.paymentStatus === "cash-due" && (
+                  {(lesson.paymentMethod === "cash" || lesson.paymentMethod === "block") && lesson.paymentStatus === "cash-due" && (
                     <>{" "}<button type="button" className="secondary" onClick={() => cashReceived(lesson.id)}>Cash received</button></>
                   )}
                 </>

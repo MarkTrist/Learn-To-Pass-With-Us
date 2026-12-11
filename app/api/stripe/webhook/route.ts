@@ -96,7 +96,9 @@ export async function POST(req: Request) {
       durationMinutes: Number(m.durationMinutes),
       pickup: m.pickup,
       dropoff: m.dropoff,
-      paymentMethod: "stripe",
+      paymentMethod: m.paymentMethod === "block" ? "block" : "stripe",
+      remainderPayment: "stripe",
+      paidRemainderGbp: m.paymentMethod === "block" ? Number(m.remainderGbp) || 0 : undefined,
       pupilId: m.pupilId,
       stripeSessionId: session.id,
     });
