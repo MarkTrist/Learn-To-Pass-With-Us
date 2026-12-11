@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
-import { BLOCK_MINUTES, getBlockPriceGbp, getPriceGbp } from "../../../../lib/pricing";
-import { getInstructorStatus, getUserById } from "../../../../lib/data";
+import { BLOCK_MINUTES, getBlockPriceGbp, getHourlyRateGbp } from "../../../../lib/pricing";
+import { getUserById } from "../../../../lib/data";
 
 /**
  * POST /api/stripe/block-checkout — buy a block of 10 lessons.
@@ -15,10 +15,12 @@ import { getInstructorStatus, getUserById } from "../../../../lib/data";
  * credits 600 minutes to the pupil's hours balance, and booking
  * lessons draws from it.
  *
- * Refused while lessons are free — there is nothing to buy until
- * the instructor charges. Test mode: Stripe test keys and the
- * test card 4242 4242 4242 4242. Returns 503 when
- * STRIPE_SECRET_KEY is not set.
+ * A block can be bought while lessons are free (Mark's decision,
+ * 2026-12-11): the pupil banks the hours at the hourly rate that
+ * will apply once charging starts, and draws on them then.
+ * Test mode: Stripe test keys and the test card
+ * 4242 4242 4242 4242. Returns 503 when STRIPE_SECRET_KEY is
+ * not set.
  */
 export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}));
@@ -31,22 +33,19 @@ export async function POST(req: Request) {
   }
 
   const { pupilId } = body as { pupilId?: string };
-  if ((await getInstructorStatus()) === "free") {
-    return NextResponse.json(
-      { error: "Lessons are currently free — there is no block to buy yet." },
-      { status: 400 },
-    );
-  }
   const pupilUser = pupilId ? await getUserById(pupilId) : undefined;
   if (!pupilUser || pupilUser.role !== "pupil") {
     return NextResponse.json({ error: "Please log in as a pupil to buy a block of lessons." }, { status: 401 });
   }
   const [hourlyRateGbp, blockPriceGbp] = await Promise.all([
-    getPriceGbp(pupilUser.id, 60),
+    getHourlyRateGbp(pupilUser.id),
     getBlockPriceGbp(pupilUser.id),
   ]);
   if (blockPriceGbp <= 0) {
-    return NextResponse.json({ error: "Lessons are currently free — there is no block to buy yet." }, { status: 400 });
+    return NextResponse.json(
+      { error: "A block can't be bought right now — please speak to your instructor." },
+      { status: 400 },
+    );
   }
 
   const base = (process.env.NEXTAUTH_URL || "").replace(/\/$/, "") || new URL(req.url).origin;

@@ -9,7 +9,7 @@ import {
   listHourCredits,
 } from "../../../lib/data";
 import { pupilStats } from "../../../lib/pupil-stats";
-import { BLOCK_MINUTES, getBlockPriceGbp, getPriceGbp } from "../../../lib/pricing";
+import { BLOCK_MINUTES, getBlockPriceGbp, getHourlyRateGbp } from "../../../lib/pricing";
 
 /**
  * GET /api/hours?pupilId=… — a pupil's hours picture: balance
@@ -40,7 +40,10 @@ export async function GET(req: Request) {
       getLessons(),
       listHourCredits(pupilId),
       getInstructorStatus(),
-      getPriceGbp(pupilId, 60),
+      // Hourly rate ignores the free status: blocks can be bought
+      // while lessons are free, banking hours for when charging
+      // starts (see lib/pricing.ts).
+      getHourlyRateGbp(pupilId),
       getBlockPriceGbp(pupilId),
     ]);
   const pupilLessons = lessons.filter((l) => l.pupilId === pupilId);

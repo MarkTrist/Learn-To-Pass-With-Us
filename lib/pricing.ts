@@ -34,11 +34,17 @@ import {
  *
  * FREE LESSONS: while the instructor status is "free" (Mark trains
  * to become an ADI and holds no trainee licence yet), every lesson
- * costs £0 — no card payment, no cash due, no block purchase. The
- * price functions return 0 in that case, so the booking flow, the
+ * costs £0 — no card payment, no cash due. The lesson price
+ * functions return 0 in that case, so the booking flow, the
  * dashboard and the calendar event all agree that the lesson is
  * free. Custom prices are kept in the database and apply again
  * once the status moves to trainee or ADI.
+ *
+ * A block of 10 lessons CAN be bought while lessons are free
+ * (Mark's decision, 2026-12-11): the pupil banks 10 hours at 10%
+ * off the hourly rate that will apply, ready for when charging
+ * starts. So the block price is worked out from the would-be
+ * hourly rate, ignoring the free status — see getHourlyRateGbp.
  */
 export const STANDARD_PRICES: Record<number, number> = { ...DEFAULT_STANDARD_PRICES };
 
@@ -86,11 +92,23 @@ export async function getPupilPrices(pupilId: string): Promise<Record<number, nu
   };
 }
 
-/** What a block of 10 lessons costs this pupil right now: 10 hours
- * at 10% off their hourly rate. £0 while lessons are free (the
- * block cannot be bought then — the checkout route refuses). */
+/** The pupil's hourly rate (effective 1-hour price: custom if set,
+ * otherwise standard), IGNORING the free status. Used for block
+ * pricing: a block bought while lessons are free banks hours at
+ * the rate that will apply once charging starts. */
+export async function getHourlyRateGbp(pupilId: string): Promise<number> {
+  const [custom, standard] = await Promise.all([
+    getPupilPricesDb(pupilId),
+    getStandardPrices(),
+  ]);
+  return custom[60] ?? standard[60] ?? DEFAULT_STANDARD_PRICES[60];
+}
+
+/** What a block of 10 lessons costs this pupil: 10 hours at 10%
+ * off their hourly rate. Priced the same whether lessons are
+ * currently free or charged for. */
 export async function getBlockPriceGbp(pupilId: string): Promise<number> {
-  const hourlyRate = await getPriceGbp(pupilId, 60);
+  const hourlyRate = await getHourlyRateGbp(pupilId);
   return blockPriceForHourlyRate(hourlyRate);
 }
 

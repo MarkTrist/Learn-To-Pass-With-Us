@@ -8,9 +8,10 @@ import { useEffect, useState } from "react";
  * (see /api/settings): while lessons are free, the card says so and
  * shows the prices that will apply once the instructor is
  * qualified — it must never present the standard prices as the
- * current price of a free lesson. Once lessons are chargeable it
- * also shows the block of 10 lessons (10 hours at 10% off the
- * hourly rate).
+ * current price of a free lesson. The block of 10 lessons (10
+ * hours at 10% off the hourly rate) can be bought either way —
+ * while lessons are free the hours bank ready for when charging
+ * starts.
  */
 export default function PricesSection() {
   const [isFree, setIsFree] = useState(false);
@@ -38,7 +39,10 @@ export default function PricesSection() {
     <section className="card">
       <h2>Prices</h2>
       {isFree ? (
-        <p>Lessons are currently free of charge while your instructor trains to become a qualified ADI. Once qualified, prices will be: 1 hour £{prices[60]} · 1.5 hours £{prices[90]} · 2 hours £{prices[120]}. First lesson 7am, last lesson starts 6pm, seven days a week. Your instructor may set a different price for you — that price is applied when you book.</p>
+        <>
+          <p>Lessons are currently free of charge while your instructor trains to become a qualified ADI. Once qualified, prices will be: 1 hour £{prices[60]} · 1.5 hours £{prices[90]} · 2 hours £{prices[120]}. First lesson 7am, last lesson starts 6pm, seven days a week. Your instructor may set a different price for you — that price is applied when you book.</p>
+          <p>Block of 10 lessons (10 hours): £{prices[60] * 9} — 10% off the hourly rate. You can buy a block now and bank the hours ready for when lessons are charged for.</p>
+        </>
       ) : (
         <>
           <p>1 hour £{prices[60]} · 1.5 hours £{prices[90]} · 2 hours £{prices[120]}. First lesson 7am, last lesson starts 6pm, seven days a week. Your instructor may set a different price for you — that price is applied when you book.</p>

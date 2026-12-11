@@ -253,21 +253,18 @@ function HoursContent() {
         <p>Cost coming up: £{data.stats.upcomingCostGbp} · Total paid: £{data.stats.paidTotalGbp}</p>
         <p><Link href="/book">Book a lesson</Link></p>
       </div>
-      {data.instructorStatus === "free" ? (
-        <div className="card">
-          <h2>Block of 10 lessons</h2>
-          <p>Lessons are currently free of charge while your instructor trains. Once lessons are charged for, you&apos;ll be able to buy a block of 10 lessons here at 10% off the hourly rate.</p>
-        </div>
-      ) : (
-        <div className="card">
-          <h2>Block of 10 lessons</h2>
+      <div className="card">
+        <h2>Block of 10 lessons</h2>
+        {data.instructorStatus === "free" ? (
+          <p>Lessons are currently free of charge while your instructor trains. You can still buy a block of 10 lessons now — 10 hours for £{data.blockPriceGbp} (10% off the £{data.hourlyRateGbp} hourly rate) — and the hours are added to your balance straight away, ready to book against once lessons are charged for. Cancelling a lesson gives the hours back.</p>
+        ) : (
           <p>Block of 10 lessons — 10 hours for £{data.blockPriceGbp} (10% off the £{data.hourlyRateGbp} hourly rate). The hours are added to your balance straight away; you don&apos;t book anything now — book lessons against them whenever suits you, and cancelling a lesson gives the hours back.</p>
-          <button type="button" onClick={buyBlock} disabled={buying}>
-            Buy block — £{data.blockPriceGbp}
-          </button>
-          {buyMessage && <p>{buyMessage}</p>}
-        </div>
-      )}
+        )}
+        <button type="button" onClick={buyBlock} disabled={buying}>
+          Buy block — £{data.blockPriceGbp}
+        </button>
+        {buyMessage && <p>{buyMessage}</p>}
+      </div>
       <div className="card">
         <h2>Recent activity</h2>
         {entries.length === 0 ? (

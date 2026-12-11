@@ -467,7 +467,7 @@ export default function PupilProfilePage() {
                 <span className="muted"> — {pupil.name} has no block of lessons at the moment.</span>
               )}
             </p>
-            {hours.instructorStatus !== "free" && hours.blockPriceGbp > 0 && (
+            {hours.blockPriceGbp > 0 && (
               <p className="muted">
                 A block bought by card is {formatHours(hours.blockMinutes)} for £
                 {hours.blockPriceGbp} — 10% off the £{hours.hourlyRateGbp} hourly rate.
