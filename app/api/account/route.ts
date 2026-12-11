@@ -8,10 +8,13 @@ import { deleteBookedLessonEvent } from "../../../lib/google-calendar";
  * (the settings page sends it). The instructor account cannot be
  * deleted this way. Deleting removes the user and all of their
  * lessons, messages, progress, prices and time requests (see
- * deleteUser in lib/data.ts). Their future booked lessons' Google
- * Calendar events are removed first, through the same delete the
- * cancel path uses — otherwise deleting a pupil would leave orphan
- * events (and alarms) behind for lessons that no longer exist.
+ * deleteUser in lib/data.ts). All of their lessons' Google
+ * Calendar events are removed first — booked and completed —
+ * through the same delete the cancel path uses. Otherwise deleting
+ * a pupil would leave orphan events (and alarms) behind for a
+ * pupil who no longer exists. Note the difference from marking a
+ * lesson done, which keeps its event while the pupil exists; only
+ * deleting the pupil clears completed lessons' events too.
  *
  * NOTE (demo auth): this route trusts the userId from the body, the
  * same way other demo routes do. In production, take the user id
@@ -25,12 +28,16 @@ export async function DELETE(req: Request) {
   if (user.role === "instructor") {
     return NextResponse.json({ error: "The instructor account cannot be deleted from here." }, { status: 403 });
   }
-  // Remove the calendar events for their future booked lessons
-  // first (best-effort — a calendar failure must not block the
-  // deletion itself); completed lessons keep their events.
+  // Remove the calendar events for all of their lessons first
+  // (best-effort — a calendar failure must not block the
+  // deletion itself). Booked lessons' events go because the
+  // lessons no longer exist; completed lessons' events go too,
+  // because the pupil they belong to is gone — keeping one would
+  // leave an event (and an alarm) for a pupil who no longer
+  // exists. Cancelled lessons have no event to remove.
   const lessons = await getLessons();
   for (const lesson of lessons) {
-    if (lesson.pupilId !== userId || lesson.status !== "booked") continue;
+    if (lesson.pupilId !== userId || lesson.status === "cancelled") continue;
     if (!lesson.googleEventId) continue;
     try {
       await deleteBookedLessonEvent(lesson.googleEventId);
