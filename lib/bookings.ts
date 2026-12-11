@@ -1,6 +1,7 @@
 import {
   findLessonByStripeSessionId,
   findLessonByStripeSessionIdTx,
+  getBlockedTimes,
   getHoursBalanceMinutesTx,
   getUserById,
   insertHourCreditTx,
@@ -9,7 +10,7 @@ import {
   updateLesson,
 } from "./data";
 import { runInTransaction } from "./db";
-import { checkSlot, getWorkShifts, shiftsForDate, toMinutes } from "./availability";
+import { blocksForDate, checkSlot, getWorkShifts, shiftsForDate, toMinutes } from "./availability";
 import { createBookedLessonEvent, isBookedLessonsConfigured } from "./google-calendar";
 import { getInstructorStatus } from "./data";
 import { getPriceGbp } from "./pricing";
@@ -97,8 +98,9 @@ export async function createBookedLesson(
   // Work shifts for the day are read BEFORE the transaction, so the
   // advisory lock below is not held during a Google Calendar call.
   // (getWorkShifts falls back to the demo rota if the live read
-  // fails — see lib/availability.ts.)
+  // fails — see lib/availability.ts.) Blocked-out time likewise.
   const dayShifts = shiftsForDate(date, await getWorkShifts(date, date));
+  const dayBlocks = blocksForDate(date, await getBlockedTimes());
 
   const result = await runInTransaction(async (client) => {
     // Serialise bookings for this date: while this transaction
@@ -128,7 +130,7 @@ export async function createBookedLesson(
       pickup,
       dropoff,
       pupilId: pupil,
-    });
+    }, dayBlocks);
     if (!check.available) {
       return {
         error: check.reason ? `That slot is not available: ${check.reason}.` : "That slot is not available.",

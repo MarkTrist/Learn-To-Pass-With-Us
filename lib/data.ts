@@ -1,7 +1,7 @@
 import { sql } from "./db";
 import { ensureSchema, runInTransaction } from "./db";
 import type { DbClient } from "./db";
-import type { HourCredit, Lesson, Message, ProgressItem, TimeRequest, User } from "./types";
+import type { BlockedTime, HourCredit, Lesson, Message, ProgressItem, TimeRequest, User } from "./types";
 import { PROGRESS_SECTIONS, PROGRESS_TOPIC_NAMES } from "./progress";
 
 /**
@@ -579,4 +579,43 @@ export async function insertHourCreditTx(client: DbClient, entry: HourCredit): P
       ${entry.note ?? null}, ${entry.createdAt}
     )
     ON CONFLICT DO NOTHING`;
+}
+
+// --- Blocked-out time (holiday, appointments) ------------------------
+
+function rowToBlockedTime(row: Record<string, unknown>): BlockedTime {
+  return {
+    id: String(row.id),
+    dateFrom: String(row.date_from),
+    dateTo: String(row.date_to),
+    startTime: row.start_time ? String(row.start_time) : undefined,
+    endTime: row.end_time ? String(row.end_time) : undefined,
+    note: row.note ? String(row.note) : undefined,
+    createdAt: new Date(row.created_at as string).toISOString(),
+  };
+}
+
+export async function getBlockedTimes(): Promise<BlockedTime[]> {
+  await ensureSchema();
+  const { rows } = await sql`
+    SELECT * FROM blocked_times ORDER BY date_from, start_time NULLS FIRST`;
+  return rows.map(rowToBlockedTime);
+}
+
+export async function addBlockedTime(block: BlockedTime): Promise<BlockedTime> {
+  await ensureSchema();
+  await sql`
+    INSERT INTO blocked_times (id, date_from, date_to, start_time, end_time, note, created_at)
+    VALUES (
+      ${block.id}, ${block.dateFrom}, ${block.dateTo},
+      ${block.startTime ?? null}, ${block.endTime ?? null},
+      ${block.note ?? null}, ${block.createdAt}
+    )`;
+  return block;
+}
+
+export async function deleteBlockedTime(id: string): Promise<boolean> {
+  await ensureSchema();
+  const { rowCount } = await sql`DELETE FROM blocked_times WHERE id = ${id}`;
+  return (rowCount ?? 0) > 0;
 }

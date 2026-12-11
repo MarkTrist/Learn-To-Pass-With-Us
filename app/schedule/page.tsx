@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { Lesson } from "../../lib/types";
+import type { BlockedTime, Lesson } from "../../lib/types";
 import { formatDateShort } from "../../lib/calendar";
 import AddToCalendar from "../../components/AddToCalendar";
 import {
@@ -40,6 +40,15 @@ export default function SchedulePage() {
   const [amendingId, setAmendingId] = useState<string | null>(null);
   const [amendDate, setAmendDate] = useState("");
   const [amendTime, setAmendTime] = useState("");
+  // Blocked-out time (instructor only): holiday, appointments.
+  const [blocks, setBlocks] = useState<BlockedTime[]>([]);
+  const [blockFrom, setBlockFrom] = useState("");
+  const [blockTo, setBlockTo] = useState("");
+  const [blockAllDay, setBlockAllDay] = useState(true);
+  const [blockStart, setBlockStart] = useState("09:00");
+  const [blockEnd, setBlockEnd] = useState("17:00");
+  const [blockNote, setBlockNote] = useState("");
+  const [blockMessage, setBlockMessage] = useState("");
 
   // The signed-in user comes from the client session (localStorage).
   // It can change without a reload — e.g. SessionSync replacing a
@@ -109,6 +118,70 @@ export default function SchedulePage() {
     return patch({ id, date: amendDate, startTime: amendTime }, "Lesson amended.", "Could not amend.");
   }
 
+  const isInstructor = session?.role === "instructor";
+
+  useEffect(() => {
+    if (!isInstructor) return;
+    fetch("/api/blocks")
+      .then((r) => r.json())
+      .then((d) => setBlocks(d.blocks || []))
+      .catch(() => {});
+  }, [isInstructor]);
+
+  async function createBlock() {
+    if (!blockFrom) {
+      setBlockMessage("Choose a date to block out.");
+      return;
+    }
+    const res = await fetch("/api/blocks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        dateFrom: blockFrom,
+        dateTo: blockAllDay ? blockTo || blockFrom : blockFrom,
+        startTime: blockAllDay ? undefined : blockStart,
+        endTime: blockAllDay ? undefined : blockEnd,
+        note: blockNote || undefined,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setBlockMessage(data.error || "Could not block that time.");
+      return;
+    }
+    setBlocks((prev) => [...prev, data.block].sort((a, b) => a.dateFrom.localeCompare(b.dateFrom)));
+    setBlockNote("");
+    if (data.clashes && data.clashes.length > 0) {
+      const list = data.clashes
+        .map((c: { pupilName: string; date: string; startTime: string }) =>
+          `${c.pupilName}, ${formatDateShort(c.date)} at ${c.startTime}`)
+        .join("; ");
+      setBlockMessage(
+        `Blocked. Heads up: ${data.clashes.length} lesson${data.clashes.length === 1 ? "" : "s"} already booked in that time (${list}) — they stay booked unless you cancel or amend them above.`,
+      );
+    } else {
+      setBlockMessage("Blocked — no lessons can be booked in that time.");
+    }
+  }
+
+  async function removeBlock(id: string) {
+    const res = await fetch("/api/blocks", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id }),
+    });
+    if (res.ok) {
+      setBlocks((prev) => prev.filter((b) => b.id !== id));
+      setBlockMessage("Block removed — that time can be booked again.");
+    } else {
+      const data = await res.json().catch(() => ({}));
+      setBlockMessage(data.error || "Could not remove that block.");
+    }
+  }
+
+  const todayIso = new Date().toLocaleDateString("en-CA");
+  const upcomingBlocks = blocks.filter((b) => b.dateTo >= todayIso);
+
   const upcoming = lessons
     .filter((l) => l.status === "booked")
     .sort((a, b) => `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`));
@@ -151,6 +224,53 @@ export default function SchedulePage() {
           )}
         </div>
       ))}
+      {isInstructor && (
+        <div className="card">
+          <h2>Block out time</h2>
+          <p className="muted">
+            Holiday, appointments, days off — no lesson can be booked in blocked time, and
+            lessons keep 30 minutes clear either side. Block whole days for a holiday (a date
+            range works), or set times for an appointment. Pupils just see those times as
+            unavailable; your note stays private.
+          </p>
+          <p>
+            <label>From <input type="date" value={blockFrom} onChange={(e) => setBlockFrom(e.target.value)} /></label>{" "}
+            {blockAllDay && (
+              <><label>To <input type="date" value={blockTo} onChange={(e) => setBlockTo(e.target.value)} /></label>{" "}</>
+            )}
+            <label>
+              <input type="checkbox" checked={blockAllDay} onChange={(e) => setBlockAllDay(e.target.checked)} /> All day
+            </label>
+          </p>
+          {!blockAllDay && (
+            <p>
+              <label>Start <input type="time" value={blockStart} onChange={(e) => setBlockStart(e.target.value)} /></label>{" "}
+              <label>End <input type="time" value={blockEnd} onChange={(e) => setBlockEnd(e.target.value)} /></label>
+            </p>
+          )}
+          <p>
+            <label>Note <input type="text" value={blockNote} onChange={(e) => setBlockNote(e.target.value)} placeholder="e.g. Holiday" /></label>{" "}
+            <button type="button" className="secondary" onClick={createBlock}>Block this time</button>
+          </p>
+          {blockMessage && <p>{blockMessage}</p>}
+          {upcomingBlocks.length > 0 && (
+            <>
+              <h3>Blocked out</h3>
+              {upcomingBlocks.map((b) => (
+                <p key={b.id}>
+                  {b.dateFrom === b.dateTo
+                    ? formatDateShort(b.dateFrom)
+                    : `${formatDateShort(b.dateFrom)} – ${formatDateShort(b.dateTo)}`}
+                  {" · "}
+                  {b.startTime && b.endTime ? `${b.startTime}–${b.endTime}` : "All day"}
+                  {b.note ? ` · ${b.note}` : ""}{" "}
+                  <button type="button" onClick={() => removeBlock(b.id)}>Remove</button>
+                </p>
+              ))}
+            </>
+          )}
+        </div>
+      )}
       <p className="muted">Booked lessons are added automatically to the &ldquo;Learn To Pass With Us – Booked Lessons&rdquo; Google Calendar, and moved or removed there when a lesson is amended or cancelled.</p>
     </div>
   );

@@ -162,3 +162,20 @@ export interface ProgressItem {
   note?: string;
   updatedAt: string;
 }
+
+/**
+ * Time the instructor has blocked out — holiday, appointments, days
+ * off. No lesson can be booked overlapping it, and lessons keep
+ * 30 minutes clear either side (see lib/availability.ts).
+ * startTime/endTime null = all day, every day from dateFrom to
+ * dateTo inclusive (a holiday range). Timed blocks are one day.
+ */
+export interface BlockedTime {
+  id: string;
+  dateFrom: string; // YYYY-MM-DD
+  dateTo: string; // YYYY-MM-DD, >= dateFrom
+  startTime?: string; // HH:MM, absent = all day
+  endTime?: string; // HH:MM
+  note?: string; // e.g. "Holiday", "Dentist" — instructor only, never shown to pupils
+  createdAt: string;
+}

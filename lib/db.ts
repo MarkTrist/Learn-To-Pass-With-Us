@@ -132,6 +132,17 @@ CREATE TABLE IF NOT EXISTS hour_credits (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS hour_credits_pupil_idx ON hour_credits (pupil_id);
+
+CREATE TABLE IF NOT EXISTS blocked_times (
+  id TEXT PRIMARY KEY,
+  date_from TEXT NOT NULL,
+  date_to TEXT NOT NULL,
+  start_time TEXT,
+  end_time TEXT,
+  note TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS blocked_times_dates_idx ON blocked_times (date_from, date_to);
 `;
 
 /**

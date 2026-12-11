@@ -1,5 +1,5 @@
-import type { AvailabilitySlot, Lesson } from "./types";
-import { getLessons } from "./data";
+import type { AvailabilitySlot, BlockedTime, Lesson } from "./types";
+import { getBlockedTimes, getLessons } from "./data";
 import { estimateTravelMinutes, MAX_TRAVEL_MINUTES } from "./travel";
 import { fetchWorkShifts, isLiveCalendarConfigured } from "./google-calendar";
 
@@ -60,6 +60,7 @@ export const TEACHING_START_MINUTES = 7 * 60; // 07:00, first lesson start
 export const TEACHING_LAST_START_MINUTES = 18 * 60; // 18:00, last lesson start (6pm slot)
 export const GAP_MINUTES = 30; // Flat gap between lessons for different pupils.
 export const WORK_BUFFER_MINUTES = 60;
+export const BLOCK_BUFFER_MINUTES = 30; // Clear time either side of blocked-out time.
 
 export interface WorkShift {
   date: string; // YYYY-MM-DD, day the shift starts
@@ -143,6 +144,34 @@ export interface AvailabilityOptions {
   excludeLessonId?: string;
   /** Explicit lesson list (e.g. read inside a transaction) instead of reading from the database. */
   lessons?: Lesson[];
+  /** Explicit blocked-time list instead of reading from the database. */
+  blocks?: BlockedTime[];
+}
+
+/** Blocked-out time on a given date, in that date's minutes. */
+export interface DayBlock {
+  start: number;
+  end: number;
+}
+
+/**
+ * Blocked times covering a date: an all-day block (no start/end
+ * time) covers the whole day; a timed block covers its hours.
+ * The note is deliberately not carried through — it is the
+ * instructor's private label ("Dentist") and must not reach pupils
+ * via availability reasons.
+ */
+export function blocksForDate(date: string, blocks: BlockedTime[]): DayBlock[] {
+  const out: DayBlock[] = [];
+  for (const b of blocks) {
+    if (date < b.dateFrom || date > b.dateTo) continue;
+    if (b.startTime && b.endTime) {
+      out.push({ start: toMinutes(b.startTime), end: toMinutes(b.endTime) });
+    } else {
+      out.push({ start: 0, end: 24 * 60 });
+    }
+  }
+  return out;
 }
 
 /**
@@ -158,6 +187,7 @@ export function checkSlot(
   dayLessons: Lesson[],
   dayShifts: { start: number; end: number; summary: string }[],
   opts: AvailabilityOptions,
+  dayBlocks: DayBlock[] = [],
 ): { available: boolean; reason?: string } {
   const end = start + duration;
 
@@ -173,6 +203,15 @@ export function checkSlot(
   for (const s of dayShifts) {
     if (end > s.start - WORK_BUFFER_MINUTES && start < s.end + WORK_BUFFER_MINUTES) {
       return { available: false, reason: `Work — Connecteam ${s.summary} (1hr either side)` };
+    }
+  }
+
+  // Blocked-out time (holiday, appointments): no overlap, and
+  // 30 minutes clear either side so Mark is not rushing straight
+  // from a lesson into an appointment or back.
+  for (const b of dayBlocks) {
+    if (end > b.start - BLOCK_BUFFER_MINUTES && start < b.end + BLOCK_BUFFER_MINUTES) {
+      return { available: false, reason: "Unavailable" };
     }
   }
 
@@ -226,6 +265,7 @@ export async function getAvailability(days = 14, opts: AvailabilityOptions = {})
   const endIso = dateAddDays(startIso, days - 1);
   const shifts = await getWorkShifts(startIso, endIso);
   const allLessons = opts.lessons ?? (await getLessons());
+  const allBlocks = opts.blocks ?? (await getBlockedTimes());
   const slots: AvailabilitySlot[] = [];
   for (let d = 0; d < days; d++) {
     const date = new Date(today);
@@ -236,10 +276,11 @@ export async function getAvailability(days = 14, opts: AvailabilityOptions = {})
       .filter((l) => l.date === iso && l.status === "booked" && l.id !== opts.excludeLessonId)
       .sort((a, b) => toMinutes(a.startTime) - toMinutes(b.startTime));
     const dayShifts = shiftsForDate(iso, shifts);
+    const dayBlocks = blocksForDate(iso, allBlocks);
 
     for (let start = TEACHING_START_MINUTES; start <= TEACHING_LAST_START_MINUTES; start += 30) {
       const end = start + duration;
-      const check = checkSlot(start, duration, dayLessons, dayShifts, opts);
+      const check = checkSlot(start, duration, dayLessons, dayShifts, opts, dayBlocks);
       slots.push({ date: iso, startTime: toTime(start), endTime: toTime(end), available: check.available, reason: check.reason });
     }
   }
