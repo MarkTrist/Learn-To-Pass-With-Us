@@ -41,7 +41,7 @@ export default function PricesSection() {
       {isFree ? (
         <>
           <p>Lessons are currently free of charge while your instructor trains to become a qualified ADI. Once qualified, prices will be: 1 hour £{prices[60]} · 1.5 hours £{prices[90]} · 2 hours £{prices[120]}. First lesson 7am, last lesson starts 6pm, seven days a week. Your instructor may set a different price for you — that price is applied when you book.</p>
-          <p>Block of 10 lessons (10 hours): £{prices[60] * 9} — 10% off the hourly rate. You can buy a block now and bank the hours ready for when lessons are charged for.</p>
+          <p>Block of 10 lessons (10 hours): free while your instructor trains — add the hours to your account and book against them. Once qualified, a block will cost £{prices[60] * 9} (10% off the hourly rate); hours you&apos;ve already banked stay yours to use.</p>
         </>
       ) : (
         <>

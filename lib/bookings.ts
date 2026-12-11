@@ -65,12 +65,20 @@ export async function createBookedLesson(
     return { error: "Please log in as a pupil to book a lesson.", status: 401 };
   }
   // FREE LESSONS: while the instructor status is "free", no payment
-  // is taken at all — the lesson is created with payment "free" and
-  // price £0, whatever payment method the request asked for. A card
-  // payment is never started for a free lesson (the Stripe checkout
-  // route refuses it too).
+  // is taken at all — the lesson is created with price £0, whatever
+  // payment method the request asked for. A card payment is never
+  // started for a free lesson (the Stripe checkout route refuses
+  // it too). The one exception is "block": pupils add a free block
+  // of 10 lessons to their hours while lessons are free, and
+  // booking against those hours draws from the balance as usual.
   const isFree = (await getInstructorStatus()) === "free";
-  const paymentMethod = isFree ? "free" : input.paymentMethod;
+  const paymentMethod = isFree
+    ? input.paymentMethod === "block"
+      ? "block"
+      : "free"
+    : input.paymentMethod === "free"
+      ? "cash"
+      : input.paymentMethod;
 
   // Idempotency for Stripe: if this Checkout session already made
   // a lesson (e.g. Stripe retried the webhook), return it instead
@@ -89,10 +97,11 @@ export async function createBookedLesson(
   if (!pupilUser || pupilUser.role !== "pupil") {
     return { error: "Please log in as a pupil to book a lesson.", status: 401 };
   }
-  // Paying from a block of lessons: the lesson itself costs £0
-  // (the block was paid for up front) and its minutes are drawn
-  // from the pupil's hours balance inside the transaction below.
-  const payFromBlock = !isFree && paymentMethod === "block";
+  // Booking against a block of lessons: the lesson itself costs
+  // £0 (the block was paid for up front, or added free while the
+  // instructor trains) and its minutes are drawn from the pupil's
+  // hours balance inside the transaction below.
+  const payFromBlock = paymentMethod === "block";
   const priceGbp = payFromBlock ? 0 : await getPriceGbp(pupil, duration);
 
   // Work shifts for the day are read BEFORE the transaction, so the

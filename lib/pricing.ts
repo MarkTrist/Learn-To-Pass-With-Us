@@ -40,11 +40,14 @@ import {
  * free. Custom prices are kept in the database and apply again
  * once the status moves to trainee or ADI.
  *
- * A block of 10 lessons CAN be bought while lessons are free
- * (Mark's decision, 2026-12-11): the pupil banks 10 hours at 10%
- * off the hourly rate that will apply, ready for when charging
- * starts. So the block price is worked out from the would-be
- * hourly rate, ignoring the free status — see getHourlyRateGbp.
+ * A block of 10 lessons is added FREE while lessons are free
+ * (Mark's decision, 2026-12-11): the pupil banks 10 hours and
+ * books against them, and can add another once those are used
+ * up. Hours already banked stay usable after he qualifies; from
+ * then on new blocks are bought at 10% off the hourly rate. The
+ * block price is still worked out from the would-be hourly rate
+ * while free, so the site can show what it will cost later —
+ * see getHourlyRateGbp.
  */
 export const STANDARD_PRICES: Record<number, number> = { ...DEFAULT_STANDARD_PRICES };
 

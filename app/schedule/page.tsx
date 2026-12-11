@@ -198,7 +198,7 @@ export default function SchedulePage() {
         <div key={lesson.id} className="card">
           <h2>{formatDateShort(lesson.date)} at {lesson.startTime} — {lesson.durationMinutes} minutes</h2>
           <p>Pupil: {lesson.pupilName} · Pickup: {lesson.pickup}</p>
-          <p>Payment: {lesson.paymentMethod === "free" ? "Free — no payment" : lesson.paymentMethod === "block" ? "Paid from a block of lessons" : `${lesson.paymentMethod === "cash" ? "Cash due on the day" : "Paid by card"} · £${lesson.priceGbp}`}</p>
+          <p>Payment: {lesson.paymentMethod === "free" ? "Free — no payment" : lesson.paymentMethod === "block" ? "Booked against a block of lessons" : `${lesson.paymentMethod === "cash" ? "Cash due on the day" : "Paid by card"} · £${lesson.priceGbp}`}</p>
           {lesson.notes && <p className="muted">{lesson.notes}</p>}
           <AddToCalendar lesson={lesson} />
           {amendingId === lesson.id ? (

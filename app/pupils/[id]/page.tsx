@@ -92,6 +92,7 @@ function formatTestDateTime(value: string) {
 function entryKindLabel(kind: string): string {
   switch (kind) {
     case "block-purchase": return "Block bought";
+    case "free-block": return "Free block added";
     case "lesson": return "Lesson booked";
     case "refund": return "Hours refunded";
     case "manual": return "Added by instructor";
@@ -469,8 +470,9 @@ export default function PupilProfilePage() {
             </p>
             {hours.blockPriceGbp > 0 && (
               <p className="muted">
-                A block bought by card is {formatHours(hours.blockMinutes)} for £
-                {hours.blockPriceGbp} — 10% off the £{hours.hourlyRateGbp} hourly rate.
+                {hours.instructorStatus === "free"
+                  ? <>A block of 10 lessons is free while you train — {pupil.name} adds it from My Hours, and can add another once the hours are used up. Once you charge, a block bought by card is {formatHours(hours.blockMinutes)} for £{hours.blockPriceGbp} — 10% off the £{hours.hourlyRateGbp} hourly rate.</>
+                  : <>A block bought by card is {formatHours(hours.blockMinutes)} for £{hours.blockPriceGbp} — 10% off the £{hours.hourlyRateGbp} hourly rate.</>}
               </p>
             )}
             {recentEntries.length > 0 ? (

@@ -77,7 +77,7 @@ export interface HourCredit {
   pupilId: string;
   minutes: number;
   amountGbp: number;
-  kind: "block-purchase" | "lesson" | "refund" | "manual";
+  kind: "block-purchase" | "free-block" | "lesson" | "refund" | "manual";
   lessonId?: string;
   stripeSessionId?: string;
   note?: string;

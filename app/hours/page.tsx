@@ -36,6 +36,7 @@ interface HoursData {
 
 const ENTRY_LABELS: Record<string, string> = {
   "block-purchase": "Block bought",
+  "free-block": "Free block added",
   lesson: "Lesson booked",
   refund: "Hours refunded",
   manual: "Added by your instructor",
@@ -202,6 +203,37 @@ function HoursContent() {
     setBuying(false);
   }
 
+  // While lessons are free, a block of 10 lessons is added free
+  // instead of bought. One at a time: the server refuses while
+  // hours are still left, and another can be added once those
+  // are used up.
+  async function addFreeBlock() {
+    if (!session?.id || buying) return;
+    setBuying(true);
+    setBuyMessage("");
+    try {
+      const res = await fetch("/api/hours/free-block", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pupilId: session.id }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setBuyMessage(d.error || "Could not add the free block — please try again.");
+        setBuying(false);
+        return;
+      }
+      const fresh = await fetch(`/api/hours?pupilId=${encodeURIComponent(session.id)}`)
+        .then((r) => r.json())
+        .catch(() => null);
+      if (fresh) setData(fresh);
+      setBuyMessage("Free block added — 10 hours are on your balance, ready to book against.");
+    } catch {
+      setBuyMessage("Could not add the free block — please try again.");
+    }
+    setBuying(false);
+  }
+
   if (sessionChecked && session?.role !== "pupil") {
     return (
       <div>
@@ -256,13 +288,24 @@ function HoursContent() {
       <div className="card">
         <h2>Block of 10 lessons</h2>
         {data.instructorStatus === "free" ? (
-          <p>Lessons are currently free of charge while your instructor trains. You can still buy a block of 10 lessons now — 10 hours for £{data.blockPriceGbp} (10% off the £{data.hourlyRateGbp} hourly rate) — and the hours are added to your balance straight away, ready to book against once lessons are charged for. Cancelling a lesson gives the hours back.</p>
+          <>
+            <p>Lessons are free of charge while your instructor trains to become a qualified ADI — and so is a block of 10 lessons. Add 10 hours to your balance and book lessons against them; once they&apos;re used up, you can add another free block. Hours you&apos;ve banked stay yours to use. Once your instructor is qualified there will be a charge: a block will cost £{data.blockPriceGbp} (10% off the £{data.hourlyRateGbp} hourly rate).</p>
+            {data.balanceMinutes > 0 ? (
+              <p className="muted">You have {formatHours(data.balanceMinutes)} still to take — once those hours are used up, you can add another free block here.</p>
+            ) : (
+              <button type="button" onClick={addFreeBlock} disabled={buying}>
+                Add free block of 10 lessons
+              </button>
+            )}
+          </>
         ) : (
-          <p>Block of 10 lessons — 10 hours for £{data.blockPriceGbp} (10% off the £{data.hourlyRateGbp} hourly rate). The hours are added to your balance straight away; you don&apos;t book anything now — book lessons against them whenever suits you, and cancelling a lesson gives the hours back.</p>
+          <>
+            <p>Block of 10 lessons — 10 hours for £{data.blockPriceGbp} (10% off the £{data.hourlyRateGbp} hourly rate). The hours are added to your balance straight away; you don&apos;t book anything now — book lessons against them whenever suits you, and cancelling a lesson gives the hours back.</p>
+            <button type="button" onClick={buyBlock} disabled={buying}>
+              Buy block — £{data.blockPriceGbp}
+            </button>
+          </>
         )}
-        <button type="button" onClick={buyBlock} disabled={buying}>
-          Buy block — £{data.blockPriceGbp}
-        </button>
         {buyMessage && <p>{buyMessage}</p>}
       </div>
       <div className="card">
