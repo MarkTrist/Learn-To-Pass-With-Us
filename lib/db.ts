@@ -183,6 +183,9 @@ async function initSchema(): Promise<void> {
   // Column added after the first Postgres deploy (booked-lessons
   // calendar events) — existing databases gain it here.
   await sql`ALTER TABLE lessons ADD COLUMN IF NOT EXISTS google_event_id TEXT`;
+  // Column added for pupil archiving (Dec 2026) — existing
+  // databases gain it here.
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ`;
   await seedDemoData();
 }
 

@@ -2,6 +2,11 @@
 
 import { useEffect, useState } from "react";
 import ProgressClient, { type ProgressSectionView } from "../../components/ProgressClient";
+import {
+  readSession,
+  SESSION_CHANGED_EVENT,
+  type ClientSession,
+} from "../../lib/client-session";
 
 // Progress changes after lessons, so render fresh on each request
 // instead of being prerendered once at build time.
@@ -24,7 +29,7 @@ export const dynamic = "force-dynamic";
  * more — the demo pupil the old code fell back to is gone.
  */
 export default function ProgressPage() {
-  const [session, setSession] = useState<{ id?: string; role?: string } | null>(null);
+  const [session, setSession] = useState<ClientSession | null>(null);
   const [pupilId, setPupilId] = useState("");
   const [pupilName, setPupilName] = useState("");
   const [pupils, setPupils] = useState<{ id: string; name: string }[]>([]);
@@ -32,15 +37,23 @@ export default function ProgressPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
 
+  // The signed-in user comes from the client session (localStorage).
+  // It can change without a reload — e.g. SessionSync replacing a
+  // stale record after a Google sign-in — so listen for the event
+  // and re-read it, which re-derives the pupil below.
   useEffect(() => {
-    try {
-      const s = JSON.parse(localStorage.getItem("ltpwu-demo-session") || "null");
-      setSession(s && typeof s === "object" ? s : null);
-      if (s?.role === "pupil" && s?.id) setPupilId(s.id);
-    } catch {
-      // No demo session — nothing to show.
-    }
+    setSession(readSession());
+    const onChange = () => setSession(readSession());
+    window.addEventListener(SESSION_CHANGED_EVENT, onChange);
+    return () => window.removeEventListener(SESSION_CHANGED_EVENT, onChange);
   }, []);
+
+  // Pupils always see their own progress; signing out clears it.
+  // (The instructor's pupil comes from the picker effect below.)
+  useEffect(() => {
+    if (session?.role === "pupil" && session?.id) setPupilId(session.id);
+    else if (!session) setPupilId("");
+  }, [session?.id, session?.role]);
 
   // Instructors pick a pupil from the list (from /api/pricing,
   // which lists every pupil). Pupils always see their own.

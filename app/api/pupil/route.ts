@@ -11,9 +11,14 @@ import { theoryExpiryDate, theoryExpired, daysUntilTheoryExpiry } from "../../..
  * any more — the demo pupil the old code fell back to is gone.
  * In production, take the pupil id from the Auth.js session.
  *
- * PATCH /api/pupil — update the pupil's theory / test / checks.
- * Body: { pupilId?, theoryPassDate?, drivingTestDateTime?,
+ * PATCH /api/pupil — update the pupil's details.
+ * Body: { pupilId?, name?, homeAddress?, savedAddresses?,
+ *         theoryPassDate?, drivingTestDateTime?,
  *         licenceChecked?, visionChecked?, checkedBy? }
+ * - name: non-empty string, if provided.
+ * - homeAddress: non-empty string, if provided.
+ * - savedAddresses: array of { label, address } with a non-empty
+ *   address on each entry, if provided.
  * - theoryPassDate: "YYYY-MM-DD", must not be in the future.
  * - drivingTestDateTime: "YYYY-MM-DDTHH:MM" (minute precision).
  *   Only accepted once a theory pass date is on record (in the
@@ -44,8 +49,11 @@ export async function GET(req: Request) {
 
 export async function PATCH(req: Request) {
   const body = await req.json().catch(() => ({}));
-  const { pupilId, theoryPassDate, drivingTestDateTime, licenceChecked, visionChecked, checkedBy } = body as {
+  const { pupilId, name, homeAddress, savedAddresses, theoryPassDate, drivingTestDateTime, licenceChecked, visionChecked, checkedBy } = body as {
     pupilId?: string;
+    name?: string;
+    homeAddress?: string;
+    savedAddresses?: { label?: string; address?: string }[];
     theoryPassDate?: string | null;
     drivingTestDateTime?: string | null;
     licenceChecked?: boolean;
@@ -58,6 +66,32 @@ export async function PATCH(req: Request) {
 
   const patch: Parameters<typeof updateUser>[1] = {};
   const today = new Date().toISOString().slice(0, 10);
+
+  if (name !== undefined) {
+    if (!name || !name.trim()) {
+      return NextResponse.json({ error: "Full name cannot be blank." }, { status: 400 });
+    }
+    patch.name = name.trim();
+  }
+  if (homeAddress !== undefined) {
+    if (!homeAddress || !homeAddress.trim()) {
+      return NextResponse.json({ error: "Home address cannot be blank." }, { status: 400 });
+    }
+    patch.homeAddress = homeAddress.trim();
+  }
+  if (savedAddresses !== undefined) {
+    if (!Array.isArray(savedAddresses)) {
+      return NextResponse.json({ error: "Saved addresses must be a list." }, { status: 400 });
+    }
+    const cleaned = savedAddresses.map((a) => ({
+      label: (a.label || "").trim() || "Saved",
+      address: (a.address || "").trim(),
+    }));
+    if (cleaned.some((a) => !a.address)) {
+      return NextResponse.json({ error: "Each saved address needs an address." }, { status: 400 });
+    }
+    patch.savedAddresses = cleaned;
+  }
 
   if (theoryPassDate !== undefined) {
     if (theoryPassDate && !/^\d{4}-\d{2}-\d{2}$/.test(theoryPassDate)) {

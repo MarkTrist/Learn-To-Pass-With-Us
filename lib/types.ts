@@ -48,6 +48,10 @@ export interface User {
   visionCheckedBy?: string;
   /** Pupils must give their full home address at sign-up. */
   homeAddress?: string;
+  /** When the instructor archived this pupil (ISO timestamp), or
+   * null when they are active. Archived pupils are hidden from the
+   * pupil list, pricing and other instructor views by default. */
+  archivedAt?: string | null;
   /** Alternative pickup / drop-off addresses, e.g. home, college, work. */
   savedAddresses?: SavedAddress[];
   createdAt: string;

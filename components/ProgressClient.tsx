@@ -25,8 +25,9 @@ export interface ProgressSectionView {
  * five-dot sliders from Mark's screenshots. Instructors can tap a
  * dot to set a level (PATCH /api/progress); pupils see it
  * read-only. Whether the viewer is an instructor comes from the
- * demo session in localStorage — the same session the login page
- * stores (see app/login/page.tsx).
+ * instructorId prop — /progress passes it only when the signed-in
+ * session's role is instructor — so the view follows the session
+ * without reading localStorage here.
  */
 export default function ProgressClient({
   pupilId,
@@ -42,21 +43,15 @@ export default function ProgressClient({
   loadError: boolean;
 }) {
   const [sections, setSections] = useState<ProgressSectionView[]>(initialSections);
-  const [isInstructor, setIsInstructor] = useState(false);
   const [message, setMessage] = useState("");
+  // The page passes instructorId only for the signed-in instructor,
+  // so this follows the session — including a session change — with
+  // no localStorage read here.
+  const isInstructor = Boolean(instructorId);
 
   useEffect(() => {
     setSections(initialSections);
   }, [initialSections]);
-
-  useEffect(() => {
-    try {
-      const session = JSON.parse(localStorage.getItem("ltpwu-demo-session") || "null");
-      if (session?.role === "instructor") setIsInstructor(true);
-    } catch {
-      // No demo session — read-only view.
-    }
-  }, []);
 
   async function setLevel(sectionKey: string, topicKey: string, level: number) {
     if (!isInstructor) return;

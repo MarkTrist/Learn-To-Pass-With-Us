@@ -4,29 +4,26 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { AvailabilitySlot } from "../../lib/types";
 import { LESSON_DURATIONS } from "../../lib/pricing";
+import {
+  readSession,
+  SESSION_CHANGED_EVENT,
+  type ClientSession,
+} from "../../lib/client-session";
 
-interface DemoSession {
-  id?: string;
-  name?: string;
-  email?: string;
-  role?: "pupil" | "instructor";
-}
-
-function readSession(): DemoSession | null {
-  try {
-    const s = JSON.parse(localStorage.getItem("ltpwu-demo-session") || "null");
-    return s && typeof s === "object" ? (s as DemoSession) : null;
-  } catch {
-    return null;
-  }
-}
+/** Select value meaning "the pupil types an address instead". */
+const OTHER_ADDRESS = "__other__";
 
 export default function BookPage() {
-  const [session, setSession] = useState<DemoSession | null>(null);
+  const [session, setSession] = useState<ClientSession | null>(null);
   const [sessionChecked, setSessionChecked] = useState(false);
   const [isFree, setIsFree] = useState(false);
-  const [pickup, setPickup] = useState("");
-  const [dropoff, setDropoff] = useState("");
+  // Pickup / drop-off are derived from the pickers below: either a
+  // saved address, or the address the pupil types in.
+  const [pickupChoice, setPickupChoice] = useState("");
+  const [dropoffChoice, setDropoffChoice] = useState("");
+  const [pickupOther, setPickupOther] = useState("");
+  const [dropoffOther, setDropoffOther] = useState("");
+  const [addressOptions, setAddressOptions] = useState<{ label: string; address: string }[]>([]);
   const [duration, setDuration] = useState(60);
   const [date, setDate] = useState("");
   const [slots, setSlots] = useState<AvailabilitySlot[]>([]);
@@ -42,11 +39,49 @@ export default function BookPage() {
   useEffect(() => {
     setSession(readSession());
     setSessionChecked(true);
+    // The session can change without a reload — e.g. SessionSync
+    // replacing a stale record after a Google sign-in — so re-check
+    // it whenever it changes.
+    const onChange = () => setSession(readSession());
+    window.addEventListener(SESSION_CHANGED_EVENT, onChange);
     fetch("/api/settings")
       .then((r) => r.json())
       .then((d) => setIsFree(d.instructorStatus === "free"))
       .catch(() => setIsFree(false));
+    return () => window.removeEventListener(SESSION_CHANGED_EVENT, onChange);
   }, []);
+
+  // Saved addresses for the pickup / drop-off pickers: the pupil's
+  // home address first, then any addresses they saved in Settings.
+  // The pickup defaults to home, if there is one and nothing has
+  // been chosen yet.
+  useEffect(() => {
+    setPickupChoice("");
+    setDropoffChoice("");
+    setPickupOther("");
+    setDropoffOther("");
+    if (session?.role !== "pupil" || !session?.id) { setAddressOptions([]); return; }
+    fetch(`/api/pupil?pupilId=${encodeURIComponent(session.id)}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (!d.pupil) return;
+        const options: { label: string; address: string }[] = [];
+        const seen = new Set<string>();
+        const add = (label: string, address?: string) => {
+          const a = (address || "").trim();
+          if (a && !seen.has(a)) { seen.add(a); options.push({ label, address: a }); }
+        };
+        add("Home", d.pupil.homeAddress);
+        (d.pupil.savedAddresses || []).forEach((a: { label: string; address: string }) => add(a.label || "Saved", a.address));
+        setAddressOptions(options);
+        const home = options[0]?.address || "";
+        if (home) setPickupChoice((cur) => cur || home);
+      })
+      .catch(() => {});
+  }, [session?.id, session?.role]);
+
+  const pickup = pickupChoice === OTHER_ADDRESS ? pickupOther : pickupChoice;
+  const dropoff = dropoffChoice === OTHER_ADDRESS ? dropoffOther : dropoffChoice;
 
   const price = isFree ? 0 : (LESSON_DURATIONS.find((d) => d.minutes === duration)?.priceGbp ?? 40);
   const ready = pickup.trim() && dropoff.trim() && date && !!session?.id;
@@ -128,19 +163,38 @@ export default function BookPage() {
   return (
     <div>
       <h1>Book a lesson</h1>
-      <p className="muted">Lessons run 7am–6pm (last lesson finishes by 6pm). {isFree ? "Lessons are currently free of charge — no payment is needed. The prices below will apply once your instructor is qualified." : "Prices: 1 hour £40 · 1.5 hours £60 · 2 hours £80 — your instructor may have set a different price for you, which is applied at booking."} Enter your pickup and drop-off addresses first, then times will appear: there is a flat 30 minutes between lessons for different pupils (the same pupil may book back-to-back), and travel time between lessons must be no more than 30 min.</p>
+      <p className="muted">Lessons run 7am–6pm (last lesson finishes by 6pm). {isFree ? "Lessons are currently free of charge — no payment is needed. The prices below will apply once your instructor is qualified." : "Prices: 1 hour £40 · 1.5 hours £60 · 2 hours £80 — your instructor may have set a different price for you, which is applied at booking."} Choose your pickup and drop-off addresses first, then times will appear: there is a flat 30 minutes between lessons for different pupils (the same pupil may book back-to-back), and travel time between lessons must be no more than 30 min.</p>
       <form onSubmit={book} className="card">
-        <label>Pickup address (full address)</label>
-        <input value={pickup} onChange={(e) => setPickup(e.target.value)} placeholder="e.g. 12 Example Street, Bognor Regis PO21 1AA" required />
-        <label>Drop-off address (full address — can be different, e.g. college)</label>
-        <input value={dropoff} onChange={(e) => setDropoff(e.target.value)} placeholder="e.g. Chichester College, Westgate Fields, Chichester" required />
+        <label>Pickup address</label>
+        <select value={pickupChoice} onChange={(e) => setPickupChoice(e.target.value)} required>
+          <option value="">Choose an address</option>
+          {addressOptions.map((a) => (
+            <option key={a.address} value={a.address}>{a.label}: {a.address}</option>
+          ))}
+          <option value={OTHER_ADDRESS}>Type a different address</option>
+        </select>
+        {pickupChoice === OTHER_ADDRESS && (
+          <input value={pickupOther} onChange={(e) => setPickupOther(e.target.value)} placeholder="Full pickup address" required />
+        )}
+        <label>Drop-off address (can be different, e.g. college)</label>
+        <select value={dropoffChoice} onChange={(e) => setDropoffChoice(e.target.value)} required>
+          <option value="">Choose an address</option>
+          {addressOptions.map((a) => (
+            <option key={a.address} value={a.address}>{a.label}: {a.address}</option>
+          ))}
+          <option value={OTHER_ADDRESS}>Type a different address</option>
+        </select>
+        {dropoffChoice === OTHER_ADDRESS && (
+          <input value={dropoffOther} onChange={(e) => setDropoffOther(e.target.value)} placeholder="Full drop-off address" required />
+        )}
+        <p className="muted">You can save more addresses in <Link href="/settings">Settings</Link>, and they will appear here.</p>
         <label>Lesson length</label>
         <select value={duration} onChange={(e) => setDuration(Number(e.target.value))}>
           {LESSON_DURATIONS.map((d) => <option key={d.minutes} value={d.minutes}>{d.label} — {isFree ? "Free" : `£${d.priceGbp}`}</option>)}
         </select>
         <label>Date</label>
         <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
-        {!ready && <p className="muted">Enter your pickup and drop-off addresses and a date above, and available times will show here.</p>}
+        {!ready && <p className="muted">Choose your pickup and drop-off addresses and a date above, and available times will show here.</p>}
         {ready && loadingSlots && <p>Checking times for that date…</p>}
         {ready && slotsReady && (
           <>

@@ -1,6 +1,8 @@
 import "./globals.css";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import SessionSync from "../components/SessionSync";
+import HeaderSession from "../components/HeaderSession";
 
 export const metadata = {
   title: "Learn To Pass With Us — Driving School",
@@ -11,6 +13,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en-GB">
       <body>
+        <SessionSync />
         <header>
           <Link href="/" className="brand">Learn To Pass With Us</Link>
           <Link href="/book">Book a lesson</Link>
@@ -19,7 +22,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <Link href="/messages">Messages</Link>
           <Link href="/licence">Licence</Link>
           <Link href="/dashboard">Dashboard</Link>
-          <Link href="/login">Log in</Link>
+          <HeaderSession />
         </header>
         <main>{children}</main>
         <footer style={{ marginTop: 32, paddingTop: 16, borderTop: "1px solid #ddd" }}>

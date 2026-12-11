@@ -6,7 +6,13 @@ import { createBookedLesson, syncLessonToCalendar } from "../../../lib/bookings"
 import { deleteBookedLessonEvent, isBookedLessonsConfigured, updateBookedLessonEvent } from "../../../lib/google-calendar";
 import type { Lesson } from "../../../lib/types";
 
-/** GET /api/bookings — list booked lessons.
+/** Lessons the dashboard and schedule show: booked and completed.
+ * Cancelled lessons are hidden everywhere (they are still in the
+ * database, and their Google Calendar events are deleted on cancel).
+ * A completed lesson keeps its calendar event. */
+const isVisible = (l: Lesson) => l.status === "booked" || l.status === "completed";
+
+/** GET /api/bookings — list booked and completed lessons.
  * Pupils see only their own lessons (?pupilId=…&role=pupil);
  * the instructor sees all. Callers pass their own demo-session
  * id and role — the dashboard and schedule pages do this. (Real
@@ -17,11 +23,11 @@ export async function GET(req: Request) {
   const pupilId = searchParams.get("pupilId") || undefined;
   const role = searchParams.get("role") || undefined;
   const lessons = await getLessons();
-  const booked = lessons.filter((l) => l.status === "booked");
+  const visible = lessons.filter(isVisible);
   if (role === "pupil" && pupilId) {
-    return NextResponse.json({ lessons: booked.filter((l) => l.pupilId === pupilId) });
+    return NextResponse.json({ lessons: visible.filter((l) => l.pupilId === pupilId) });
   }
-  return NextResponse.json({ lessons: booked });
+  return NextResponse.json({ lessons: visible });
 }
 
 /**
@@ -47,20 +53,55 @@ export async function POST(req: Request) {
   return NextResponse.json({ lesson: result.lesson }, { status: 201 });
 }
 
-/** PATCH /api/bookings — amend or cancel. Body: { id, date?, startTime?, durationMinutes?, pickup?, dropoff?, status? }
- * Amending a time runs the SAME availability re-check as booking
- * (teaching hours, 1hr work buffer, flat 30-min gap, max 30-min
- * travel), ignoring the lesson being amended itself. Cancelling
- * does not need a check. */
+/** PATCH /api/bookings — amend, cancel, mark done, or mark cash received.
+ * Body: { id, date?, startTime?, durationMinutes?, pickup?, dropoff?, status?, paymentStatus? }
+ * - Amend (date/startTime/durationMinutes/pickup/dropoff): booked lessons
+ *   only. Runs the SAME availability re-check as booking (teaching
+ *   hours, 1hr work buffer, flat 30-min gap, max 30-min travel),
+ *   ignoring the lesson being amended itself. Cancelling does not
+ *   need a check.
+ * - status "completed": booked lessons only. A completed lesson keeps
+ *   its Google Calendar event — it is not deleted.
+ * - status "cancelled": deletes the calendar event, as before.
+ * - paymentStatus "paid": cash lessons only (paymentMethod "cash").
+ *   Marks a cash lesson as paid once the money is received. */
 export async function PATCH(req: Request) {
   const body = await req.json().catch(() => ({}));
-  const { id, date, startTime, durationMinutes, pickup, dropoff, status } = body as {
+  const { id, date, startTime, durationMinutes, pickup, dropoff, status, paymentStatus } = body as {
     id?: string; date?: string; startTime?: string; durationMinutes?: number;
-    pickup?: string; dropoff?: string; status?: "cancelled" | "booked";
+    pickup?: string; dropoff?: string; status?: "cancelled" | "booked" | "completed";
+    paymentStatus?: "paid";
   };
   if (!id) return NextResponse.json({ error: "Lesson id is required." }, { status: 400 });
   const existing = await getLessonById(id);
   if (!existing) return NextResponse.json({ error: "Lesson not found." }, { status: 404 });
+  const isAmend = Boolean(date || startTime || durationMinutes || pickup || dropoff);
+  // Marking a lesson done: only from booked, and never combined with
+  // an amend in the same request.
+  if (status === "completed") {
+    if (existing.status !== "booked") {
+      return NextResponse.json({ error: "Only a booked lesson can be marked as done." }, { status: 409 });
+    }
+    if (isAmend) {
+      return NextResponse.json({ error: "A lesson cannot be amended and marked as done in one step." }, { status: 400 });
+    }
+  }
+  // Amending only applies to booked lessons.
+  if (isAmend && existing.status !== "booked") {
+    return NextResponse.json({ error: "Only a booked lesson can be amended." }, { status: 409 });
+  }
+  // Marking cash received: only a cash lesson that is not cancelled.
+  if (paymentStatus !== undefined) {
+    if (paymentStatus !== "paid") {
+      return NextResponse.json({ error: "paymentStatus must be \"paid\"." }, { status: 400 });
+    }
+    if (existing.paymentMethod !== "cash") {
+      return NextResponse.json({ error: "Only a cash lesson can be marked as paid." }, { status: 400 });
+    }
+    if (existing.status === "cancelled") {
+      return NextResponse.json({ error: "A cancelled lesson cannot be marked as paid." }, { status: 409 });
+    }
+  }
   if (status !== "cancelled" && (date || startTime || durationMinutes || pickup || dropoff)) {
     const newDate = date || existing.date;
     const newStart = startTime || existing.startTime;
@@ -86,6 +127,7 @@ export async function PATCH(req: Request) {
   if (pickup) patch.pickup = pickup;
   if (dropoff) patch.dropoff = dropoff;
   if (status) patch.status = status;
+  if (paymentStatus) patch.paymentStatus = paymentStatus;
   const updated = await updateLesson(id, patch);
   if (!updated) return NextResponse.json({ error: "Lesson not found." }, { status: 404 });
 
@@ -113,10 +155,10 @@ export async function PATCH(req: Request) {
   }
 
   const lessons = await getLessons();
-  const booked = lessons.filter((l) => l.status === "booked");
+  const visible = lessons.filter(isVisible);
   const { pupilId: callerPupilId, role: callerRole } = body as { pupilId?: string; role?: string };
   if (callerRole === "pupil" && callerPupilId) {
-    return NextResponse.json({ lesson: updated, lessons: booked.filter((l) => l.pupilId === callerPupilId) });
+    return NextResponse.json({ lesson: updated, lessons: visible.filter((l) => l.pupilId === callerPupilId) });
   }
-  return NextResponse.json({ lesson: updated, lessons: booked });
+  return NextResponse.json({ lesson: updated, lessons: visible });
 }

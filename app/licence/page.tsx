@@ -1,6 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import {
+  readSession,
+  SESSION_CHANGED_EVENT,
+  type ClientSession,
+} from "../../lib/client-session";
 
 interface PupilRecord {
   id: string;
@@ -32,30 +37,39 @@ export default function LicencePage() {
   const [loading, setLoading] = useState(true);
   const [passDate, setPassDate] = useState("");
   const [testDateTime, setTestDateTime] = useState("");
-  const [role, setRole] = useState<string>("");
+  const [session, setSession] = useState<ClientSession | null>(null);
 
-  async function load() {
-    let pupilId = "";
-    try {
-      const session = JSON.parse(localStorage.getItem("ltpwu-demo-session") || "{}");
-      pupilId = session.id || "";
-    } catch { /* no demo session */ }
-    const d = await fetch(`/api/pupil${pupilId ? `?pupilId=${encodeURIComponent(pupilId)}` : ""}`).then((r) => r.json());
-    if (d.pupil) {
-      setPupil(d.pupil);
-      setPassDate(d.pupil.theoryPassDate || "");
-      setTestDateTime(d.pupil.drivingTestDateTime || "");
-    }
-    setLoading(false);
-  }
-
+  // The signed-in user comes from the client session (localStorage).
+  // It can change without a reload — e.g. SessionSync replacing a
+  // stale record after a Google sign-in — so listen for the event
+  // and re-read it, which re-runs the load below.
   useEffect(() => {
-    load();
-    try {
-      const session = JSON.parse(localStorage.getItem("ltpwu-demo-session") || "{}");
-      setRole(session.role || "");
-    } catch { /* no demo session — pupil view */ }
+    setSession(readSession());
+    const onChange = () => setSession(readSession());
+    window.addEventListener(SESSION_CHANGED_EVENT, onChange);
+    return () => window.removeEventListener(SESSION_CHANGED_EVENT, onChange);
   }, []);
+
+  // The record shown is the signed-in pupil's; re-load it whenever
+  // the session changes (sign-in, sign-out, Google sign-in).
+  useEffect(() => {
+    async function load() {
+      setLoading(true);
+      const pupilId = session?.id || "";
+      const d = await fetch(`/api/pupil${pupilId ? `?pupilId=${encodeURIComponent(pupilId)}` : ""}`).then((r) => r.json());
+      if (d.pupil) {
+        setPupil(d.pupil);
+        setPassDate(d.pupil.theoryPassDate || "");
+        setTestDateTime(d.pupil.drivingTestDateTime || "");
+      } else {
+        setPupil(null);
+        setPassDate("");
+        setTestDateTime("");
+      }
+      setLoading(false);
+    }
+    load();
+  }, [session?.id]);
 
   async function saveTheory() {
     const res = await fetch("/api/pupil", {
@@ -79,7 +93,7 @@ export default function LicencePage() {
     setMessage(checked ? "Checked — recorded." : "Check removed.");
   }
 
-  const isInstructor = role === "instructor";
+  const isInstructor = session?.role === "instructor";
 
   return (
     <div>

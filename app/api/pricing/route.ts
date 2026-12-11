@@ -14,7 +14,7 @@ export async function GET() {
   const users = await getUsers();
   const pupils = await Promise.all(
     users
-      .filter((u) => u.role === "pupil")
+      .filter((u) => u.role === "pupil" && !u.archivedAt)
       .map(async (u) => ({
         id: u.id, name: u.name, email: u.email, prices: await getPupilPrices(u.id),
       })),

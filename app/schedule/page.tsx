@@ -3,6 +3,11 @@
 import { useEffect, useState } from "react";
 import type { Lesson } from "../../lib/types";
 import AddToCalendar from "../../components/AddToCalendar";
+import {
+  readSession,
+  SESSION_CHANGED_EVENT,
+  type ClientSession,
+} from "../../lib/client-session";
 
 // Lessons change on every booking, so this page must render fresh on
 // each request instead of being prerendered once at build time.
@@ -21,14 +26,25 @@ export const dynamic = "force-dynamic";
  */
 export default function SchedulePage() {
   const [lessons, setLessons] = useState<Lesson[]>([]);
+  const [session, setSession] = useState<ClientSession | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
 
+  // The signed-in user comes from the client session (localStorage).
+  // It can change without a reload — e.g. SessionSync replacing a
+  // stale record after a Google sign-in — so listen for the event
+  // and re-read it, which re-runs the lesson load below.
+  useEffect(() => {
+    setSession(readSession());
+    const onChange = () => setSession(readSession());
+    window.addEventListener(SESSION_CHANGED_EVENT, onChange);
+    return () => window.removeEventListener(SESSION_CHANGED_EVENT, onChange);
+  }, []);
+
   useEffect(() => {
     // Pupils see only their own lessons; the instructor sees all.
-    const session = (() => {
-      try { return JSON.parse(localStorage.getItem("ltpwu-demo-session") || "null"); } catch { return null; }
-    })();
+    setLoading(true);
+    setLoadError(false);
     const q = session?.id
       ? `?pupilId=${encodeURIComponent(session.id)}&role=${encodeURIComponent(session.role || "")}`
       : "";
@@ -40,7 +56,7 @@ export default function SchedulePage() {
       .then((d) => setLessons(d.lessons || []))
       .catch(() => setLoadError(true))
       .finally(() => setLoading(false));
-  }, []);
+  }, [session?.id, session?.role]);
 
   const upcoming = lessons
     .filter((l) => l.status === "booked")
