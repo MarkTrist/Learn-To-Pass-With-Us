@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { createBookedLesson } from "../../../../lib/bookings";
+import { addHourCredit } from "../../../../lib/data";
+import { BLOCK_MINUTES } from "../../../../lib/pricing";
 
 /**
  * POST /api/stripe/webhook — Stripe webhook endpoint.
@@ -64,6 +66,30 @@ export async function POST(req: Request) {
   if (event.type === "checkout.session.completed") {
     const session = event.data.object as Stripe.Checkout.Session;
     const m = session.metadata || {};
+
+    // Block of 10 lessons: credit the hours to the pupil's
+    // balance. Nothing is booked — booking draws from the balance.
+    // Idempotent: the ledger entry is keyed by the Checkout
+    // session id, so a retried webhook credits the hours once.
+    if (m.kind === "block") {
+      if (!m.pupilId) {
+        console.error(`[stripe webhook] Block payment ${session.id} completed with no pupilId in metadata.`);
+        return NextResponse.json({ received: true, hoursCredited: false });
+      }
+      const minutes = Number(m.minutes) > 0 ? Number(m.minutes) : BLOCK_MINUTES;
+      const entry = await addHourCredit({
+        id: `hours-${session.id}`,
+        pupilId: m.pupilId,
+        minutes,
+        amountGbp: Number(m.amountGbp) || 0,
+        kind: "block-purchase",
+        stripeSessionId: session.id,
+        note: "Block of 10 lessons",
+        createdAt: new Date().toISOString(),
+      });
+      return NextResponse.json({ received: true, hoursCredited: true, entryId: entry.id });
+    }
+
     const result = await createBookedLesson({
       date: m.date,
       startTime: m.startTime,

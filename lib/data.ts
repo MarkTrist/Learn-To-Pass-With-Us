@@ -1,7 +1,7 @@
 import { sql } from "./db";
 import { ensureSchema, runInTransaction } from "./db";
 import type { DbClient } from "./db";
-import type { Lesson, Message, ProgressItem, TimeRequest, User } from "./types";
+import type { HourCredit, Lesson, Message, ProgressItem, TimeRequest, User } from "./types";
 import { PROGRESS_SECTIONS, PROGRESS_TOPIC_NAMES } from "./progress";
 
 /**
@@ -207,6 +207,7 @@ export async function deleteUser(id: string): Promise<boolean> {
     await client.sql`DELETE FROM messages WHERE from_id = ${id} OR to_id = ${id}`;
     await client.sql`DELETE FROM progress WHERE pupil_id = ${id}`;
     await client.sql`DELETE FROM pupil_prices WHERE pupil_id = ${id}`;
+    await client.sql`DELETE FROM hour_credits WHERE pupil_id = ${id}`;
     await client.sql`DELETE FROM time_requests WHERE pupil_id = ${id}`;
     await client.sql`DELETE FROM users WHERE id = ${id}`;
   });
@@ -443,4 +444,139 @@ export async function setInstructorStatus(status: InstructorStatus): Promise<Ins
     VALUES ('instructor_status', ${status}, now())
     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`;
   return status;
+}
+
+// --- Standard lesson prices ------------------------------------------------
+// Mark can adjust the standard prices in Settings once he is a
+// trainee or qualified (while lessons are free the section is
+// hidden and every price is £0 anyway — see lib/pricing.ts).
+// Stored in site_settings as price_60 / price_90 / price_120;
+// anything missing or unreadable falls back to the defaults Mark
+// set on 2026-12-09 (£40 / £60 / £80).
+
+export const DEFAULT_STANDARD_PRICES: Record<number, number> = {
+  60: 40,
+  90: 60,
+  120: 80,
+};
+
+export async function getStandardPrices(): Promise<Record<number, number>> {
+  await ensureSchema();
+  const { rows } = await sql`
+    SELECT key, value FROM site_settings
+    WHERE key IN ('price_60', 'price_90', 'price_120')`;
+  const out: Record<number, number> = { ...DEFAULT_STANDARD_PRICES };
+  for (const r of rows) {
+    const duration = Number(String(r.key).replace("price_", ""));
+    const value = Number(r.value);
+    if (duration in out && Number.isFinite(value) && value >= 0) {
+      out[duration] = Math.round(value);
+    }
+  }
+  return out;
+}
+
+export async function setStandardPrices(
+  prices: Partial<Record<number, number>>,
+): Promise<Record<number, number>> {
+  await ensureSchema();
+  for (const duration of [60, 90, 120]) {
+    const value = prices[duration];
+    if (value === undefined) continue;
+    await sql`
+      INSERT INTO site_settings (key, value, updated_at)
+      VALUES (${`price_${duration}`}, ${String(Math.round(value))}, now())
+      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`;
+  }
+  return getStandardPrices();
+}
+
+// --- Pupil hours (blocks of lessons) ---------------------------------------
+// A pupil can buy a block of 10 lessons — 10 hours at 10% off the
+// hourly rate — without booking anything. The hours sit in this
+// ledger as a balance ("hours still to take"); booking a lesson
+// paid from the block draws minutes, cancelling refunds them.
+// See HourCredit in lib/types.ts.
+
+function rowToHourCredit(r: Record<string, unknown>): HourCredit {
+  return {
+    id: String(r.id),
+    pupilId: String(r.pupil_id),
+    minutes: Number(r.minutes),
+    amountGbp: Number(r.amount_gbp),
+    kind: r.kind as HourCredit["kind"],
+    lessonId: (r.lesson_id as string) || undefined,
+    stripeSessionId: (r.stripe_session_id as string) || undefined,
+    note: (r.note as string) || undefined,
+    createdAt: toIso(r.created_at) || new Date().toISOString(),
+  };
+}
+
+/** Hours still to take, in minutes: the sum of the pupil's ledger. */
+export async function getHoursBalanceMinutes(pupilId: string): Promise<number> {
+  await ensureSchema();
+  const { rows } = await sql`
+    SELECT COALESCE(SUM(minutes), 0) AS balance
+    FROM hour_credits WHERE pupil_id = ${pupilId}`;
+  return Number(rows[0]?.balance ?? 0);
+}
+
+/** Balance read inside a transaction (booking draw check). */
+export async function getHoursBalanceMinutesTx(client: DbClient, pupilId: string): Promise<number> {
+  const { rows } = await client.sql`
+    SELECT COALESCE(SUM(minutes), 0) AS balance
+    FROM hour_credits WHERE pupil_id = ${pupilId}`;
+  return Number(rows[0]?.balance ?? 0);
+}
+
+/** Total money the pupil has paid for blocks (for "total paid"). */
+export async function getBlockPaidGbp(pupilId: string): Promise<number> {
+  await ensureSchema();
+  const { rows } = await sql`
+    SELECT COALESCE(SUM(amount_gbp), 0) AS total
+    FROM hour_credits WHERE pupil_id = ${pupilId} AND kind = 'block-purchase'`;
+  return Number(rows[0]?.total ?? 0);
+}
+
+export async function listHourCredits(pupilId: string): Promise<HourCredit[]> {
+  await ensureSchema();
+  const { rows } = await sql`
+    SELECT * FROM hour_credits WHERE pupil_id = ${pupilId}
+    ORDER BY created_at DESC`;
+  return rows.map(rowToHourCredit);
+}
+
+/** Add one ledger entry. Idempotent on Stripe session: a retried
+ * webhook for the same Checkout session credits the hours once. */
+export async function addHourCredit(entry: HourCredit): Promise<HourCredit> {
+  await ensureSchema();
+  const { rows } = await sql`
+    INSERT INTO hour_credits (id, pupil_id, minutes, amount_gbp, kind, lesson_id, stripe_session_id, note, created_at)
+    VALUES (
+      ${entry.id}, ${entry.pupilId}, ${entry.minutes}, ${entry.amountGbp},
+      ${entry.kind}, ${entry.lessonId ?? null}, ${entry.stripeSessionId ?? null},
+      ${entry.note ?? null}, ${entry.createdAt}
+    )
+    ON CONFLICT DO NOTHING
+    RETURNING *`;
+  if (rows[0]) return rowToHourCredit(rows[0]);
+  // Already recorded (same id or Stripe session) — return it.
+  if (entry.stripeSessionId) {
+    const existing = await sql`
+      SELECT * FROM hour_credits WHERE stripe_session_id = ${entry.stripeSessionId}`;
+    if (existing.rows[0]) return rowToHourCredit(existing.rows[0]);
+  }
+  return entry;
+}
+
+/** Ledger insert inside a transaction (booking draw / refund). */
+export async function insertHourCreditTx(client: DbClient, entry: HourCredit): Promise<void> {
+  await client.sql`
+    INSERT INTO hour_credits (id, pupil_id, minutes, amount_gbp, kind, lesson_id, stripe_session_id, note, created_at)
+    VALUES (
+      ${entry.id}, ${entry.pupilId}, ${entry.minutes}, ${entry.amountGbp},
+      ${entry.kind}, ${entry.lessonId ?? null}, ${entry.stripeSessionId ?? null},
+      ${entry.note ?? null}, ${entry.createdAt}
+    )
+    ON CONFLICT DO NOTHING`;
 }

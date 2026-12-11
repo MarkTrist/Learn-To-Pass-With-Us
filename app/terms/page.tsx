@@ -16,7 +16,7 @@ export default function TermsPage() {
       <p>2.4 If you cannot show a valid licence or do not meet the conditions in this clause, your instructor may refuse to give the lesson and the lesson fee may still be charged.</p>
 
       <h2>3. Booking and lessons</h2>
-      <p>3.1 Lessons are booked online at learn-to-pass-with-us.vercel.app. Lessons run from 7am to 6pm, seven days a week, including Sundays. Lessons are currently free of charge. The prices that will apply once your instructor is qualified (or holds a trainee licence) are: 1 hour £40, 1.5 hours £60, 2 hours £80 — unless your instructor has set a different price for you, in which case that price applies when you book.</p>
+      <p>3.1 Lessons are booked online at learn-to-pass-with-us.vercel.app. Lessons are available seven days a week, including Sundays: the first lesson starts at 7am and the last lesson starts at 6pm. Lessons are currently free of charge. Once your instructor is qualified (or holds a trainee licence), lesson prices will be the standard prices shown on the website at the time you book — standard prices may change — unless your instructor has set a different price for you, in which case that price applies when you book. A block of 10 lessons (10 hours) is available at 10% off the hourly rate; the hours are added to your account and lessons are booked against them.</p>
       <p>3.2 When you book, you must give your pickup and drop-off addresses. Travel between lessons is limited to 30 minutes.</p>
       <p>3.3 Lessons are given in the school&apos;s tuition car, a black 2007 VW Golf GTI fitted with dual controls. You may only use your own car for a lesson by prior agreement, and only if it is roadworthy, taxed, insured for learner driving with your instructor, and has a valid MOT where one is required.</p>
       <p>3.4 Lesson times may occasionally have to change at short notice (for example, if your instructor&apos;s work shift changes). If that happens, you will be offered the nearest alternative time.</p>
@@ -24,7 +24,7 @@ export default function TermsPage() {
 
       <h2>4. Payment</h2>
       <p>4.1 No payment is currently taken for lessons: they are free of charge while your instructor trains to become a qualified ADI.</p>
-      <p>4.2 Once lessons become chargeable, pay by card (Stripe) when you book, or in cash on the day of the lesson. We do not offer credit.</p>
+      <p>4.2 Once lessons become chargeable, pay by card (Stripe) when you book, in cash on the day of the lesson, or against the hours from a block of 10 lessons you have already bought. We do not offer credit.</p>
       <p>4.3 Prices may change, but any change will be notified in advance and will not affect lessons you have already paid for.</p>
       <p>4.4 If we cancel a lesson, you may choose a full refund of any amount paid for it or a rebooking at another time.</p>
       <p>4.5 If you have paid in advance for lessons you no longer wish to take, you are entitled to a refund of the unused amount. Card payments are refunded to the original payment method; cash payments are refunded by arrangement.</p>
@@ -61,7 +61,7 @@ export default function TermsPage() {
       <p>11.2 Nothing in these terms affects your statutory rights.</p>
       <p>11.3 These terms are governed by the laws of England and Wales.</p>
 
-      <p className="muted">Last updated: 10 December 2026</p>
+      <p className="muted">Last updated: 11 December 2026</p>
     </div>
   );
 }

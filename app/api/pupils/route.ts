@@ -1,5 +1,11 @@
 import { NextResponse } from "next/server";
-import { getLessons, getUsers, updateUser } from "../../../lib/data";
+import {
+  getBlockPaidGbp,
+  getHoursBalanceMinutes,
+  getLessons,
+  getUsers,
+  updateUser,
+} from "../../../lib/data";
 import { pupilStats } from "../../../lib/pupil-stats";
 
 /**
@@ -30,19 +36,25 @@ export async function GET(req: Request) {
     (u) => u.role === "pupil" && (archivedOnly ? Boolean(u.archivedAt) : !u.archivedAt),
   );
   return NextResponse.json({
-    pupils: pupils.map((u) => {
-      const pupilLessons = lessons.filter((l) => l.pupilId === u.id);
-      return {
-        id: u.id,
-        name: u.name,
-        email: u.email,
-        homeAddress: u.homeAddress ?? null,
-        createdAt: u.createdAt,
-        archivedAt: u.archivedAt ?? null,
-        stats: pupilStats(pupilLessons),
-        lessonCount: pupilLessons.filter((l) => l.status !== "cancelled").length,
-      };
-    }),
+    pupils: await Promise.all(
+      pupils.map(async (u) => {
+        const pupilLessons = lessons.filter((l) => l.pupilId === u.id);
+        const [blockPaidGbp, hoursBalanceMinutes] = await Promise.all([
+          getBlockPaidGbp(u.id),
+          getHoursBalanceMinutes(u.id),
+        ]);
+        return {
+          id: u.id,
+          name: u.name,
+          email: u.email,
+          homeAddress: u.homeAddress ?? null,
+          createdAt: u.createdAt,
+          archivedAt: u.archivedAt ?? null,
+          stats: pupilStats(pupilLessons, { blockPaidGbp, hoursBalanceMinutes }),
+          lessonCount: pupilLessons.filter((l) => l.status !== "cancelled").length,
+        };
+      }),
+    ),
   });
 }
 

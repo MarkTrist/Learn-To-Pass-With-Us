@@ -19,7 +19,8 @@ import type { VercelPoolClient } from "@vercel/postgres";
  * migration step to run.
  *
  * Tables: users, lessons, messages, pupil_prices, time_requests,
- * progress, site_settings. See the CREATE TABLE statements in initSchema() below.
+ * progress, site_settings, hour_credits. See the CREATE TABLE
+ * statements in initSchema() below.
  */
 
 export { sql };
@@ -118,6 +119,19 @@ CREATE TABLE IF NOT EXISTS site_settings (
   value TEXT NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS hour_credits (
+  id TEXT PRIMARY KEY,
+  pupil_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  minutes INTEGER NOT NULL,
+  amount_gbp INTEGER NOT NULL DEFAULT 0,
+  kind TEXT NOT NULL,
+  lesson_id TEXT,
+  stripe_session_id TEXT UNIQUE,
+  note TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS hour_credits_pupil_idx ON hour_credits (pupil_id);
 `;
 
 /**

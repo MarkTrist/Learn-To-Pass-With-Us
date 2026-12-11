@@ -22,6 +22,19 @@ export default function SettingsPage() {
   const [status, setStatus] = useState<InstructorStatus | null>(null);
   const [statusMessage, setStatusMessage] = useState("");
 
+  // Lesson prices (instructor, trainee/ADI only) — kept as strings
+  // so the inputs can be cleared while typing; validated on save.
+  // The defaults are only shown once the settings fetch has
+  // resolved (the inputs render only when the status is known),
+  // by which point the saved prices have replaced them.
+  const [priceInputs, setPriceInputs] = useState<Record<number, string>>({
+    60: "40",
+    90: "60",
+    120: "80",
+  });
+  const [pricesMessage, setPricesMessage] = useState("");
+  const [savingPrices, setSavingPrices] = useState(false);
+
   // Pupil details (only loaded for pupils).
   const [pupilLoading, setPupilLoading] = useState(false);
   const [pupilName, setPupilName] = useState("");
@@ -45,13 +58,20 @@ export default function SettingsPage() {
   useEffect(() => {
     fetch("/api/settings")
       .then((r) => r.json())
-      .then((d) =>
+      .then((d) => {
         setStatus(
           d.instructorStatus === "trainee" || d.instructorStatus === "adi"
             ? d.instructorStatus
             : "free",
-        ),
-      )
+        );
+        if (d.prices) {
+          setPriceInputs({
+            60: String(d.prices[60] ?? 40),
+            90: String(d.prices[90] ?? 60),
+            120: String(d.prices[120] ?? 80),
+          });
+        }
+      })
       .catch(() => setStatus("free"));
   }, []);
 
@@ -90,6 +110,46 @@ export default function SettingsPage() {
       );
     } else {
       setStatusMessage(data.error || "Could not save the instructor status.");
+    }
+  }
+
+  async function savePrices(e: React.FormEvent) {
+    e.preventDefault();
+    setPricesMessage("");
+    const prices: Record<number, number> = {};
+    for (const minutes of [60, 90, 120]) {
+      const raw = priceInputs[minutes].trim();
+      const value = raw === "" ? NaN : Number(raw);
+      if (!Number.isInteger(value) || value < 0 || value > 500) {
+        setPricesMessage("Prices must be whole pounds between £0 and £500.");
+        return;
+      }
+      prices[minutes] = value;
+    }
+    setSavingPrices(true);
+    try {
+      const res = await fetch("/api/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prices }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setPricesMessage(data.error || "Could not save the lesson prices.");
+        return;
+      }
+      if (data.prices) {
+        setPriceInputs({
+          60: String(data.prices[60] ?? prices[60]),
+          90: String(data.prices[90] ?? prices[90]),
+          120: String(data.prices[120] ?? prices[120]),
+        });
+      }
+      setPricesMessage("Lesson prices saved.");
+    } catch {
+      setPricesMessage("Could not save the lesson prices — please try again.");
+    } finally {
+      setSavingPrices(false);
     }
   }
 
@@ -142,6 +202,15 @@ export default function SettingsPage() {
     clearSession();
   }
 
+  // Derived block price: 10 hours at 10% off the hourly rate is
+  // 9 × the 1-hour price. Shown live as the 1-hour input changes;
+  // blank while that input is not a valid whole-£ price.
+  const hourlyInput = priceInputs[60].trim() === "" ? NaN : Number(priceInputs[60]);
+  const blockPrice =
+    Number.isInteger(hourlyInput) && hourlyInput >= 0 && hourlyInput <= 500
+      ? 9 * hourlyInput
+      : null;
+
   if (sessionChecked && !session?.id) {
     return (
       <div className="card">
@@ -181,7 +250,28 @@ export default function SettingsPage() {
             </p>
           )}
           {statusMessage && <p>{statusMessage}</p>}
-          <p><Link href="/pupils">Pupils</Link> — see everyone who has signed up.</p>
+
+          {status !== null && (
+            <>
+              <h2>Lesson prices</h2>
+              {status === "free" ? (
+                <p className="muted">Lesson prices can be set here once you&apos;re a trainee or qualified — lessons are free until then.</p>
+              ) : (
+                <form onSubmit={savePrices}>
+                  <p className="muted">What pupils pay per lesson. Individual pupils can still have their own price set on their profile.</p>
+                  <label>1 hour (£)</label>
+                  <input type="number" min={0} max={500} step={1} inputMode="numeric" value={priceInputs[60]} onChange={(e) => setPriceInputs({ ...priceInputs, 60: e.target.value })} />
+                  <label>1.5 hours (£)</label>
+                  <input type="number" min={0} max={500} step={1} inputMode="numeric" value={priceInputs[90]} onChange={(e) => setPriceInputs({ ...priceInputs, 90: e.target.value })} />
+                  <label>2 hours (£)</label>
+                  <input type="number" min={0} max={500} step={1} inputMode="numeric" value={priceInputs[120]} onChange={(e) => setPriceInputs({ ...priceInputs, 120: e.target.value })} />
+                  <p className="muted">Block of 10 lessons (10 hours) works out at £{blockPrice ?? "—"} — 10% off the hourly rate. The discount is fixed; the block price follows the hourly rate above.</p>
+                  <button type="submit" disabled={savingPrices}>Save prices</button>
+                  {pricesMessage && <p>{pricesMessage}</p>}
+                </form>
+              )}
+            </>
+          )}
         </>
       )}
 

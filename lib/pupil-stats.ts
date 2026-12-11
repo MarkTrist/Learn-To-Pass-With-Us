@@ -12,20 +12,32 @@ export interface PupilStats {
    * lessons stop being free. */
   upcomingCostGbp: number;
   /** What the pupil has paid so far: the stored price of lessons
-   * with paymentStatus "paid", any status except cancelled. */
+   * with paymentStatus "paid" (any status except cancelled), plus
+   * money paid for blocks of lessons. Block-paid lessons store
+   * price £0 — the money was taken when the block was bought, and
+   * counting both would double-count it. */
   paidTotalGbp: number;
+  /** Block hours the pupil still has to take, in minutes (the
+   * hours-ledger balance). 0 when they have no block. */
+  hoursStillToTakeMinutes: number;
 }
 
 /**
  * Per-pupil lesson totals, from that pupil's lessons. Cancelled
  * lessons count for nothing. All money comes from the lessons'
- * stored priceGbp — never a hard-coded price.
+ * stored priceGbp plus block purchases — never a hard-coded price.
+ * The block figures come from the hours ledger (lib/data.ts
+ * getBlockPaidGbp / getHoursBalanceMinutes); callers that only
+ * have lessons get zeros for them.
  */
-export function pupilStats(lessons: Lesson[]): PupilStats {
+export function pupilStats(
+  lessons: Lesson[],
+  block?: { blockPaidGbp?: number; hoursBalanceMinutes?: number },
+): PupilStats {
   let bookedMinutes = 0;
   let doneMinutes = 0;
   let upcomingCostGbp = 0;
-  let paidTotalGbp = 0;
+  let paidTotalGbp = block?.blockPaidGbp ?? 0;
   for (const lesson of lessons) {
     if (lesson.status === "cancelled") continue;
     if (lesson.status === "booked") {
@@ -42,5 +54,11 @@ export function pupilStats(lessons: Lesson[]): PupilStats {
       paidTotalGbp += lesson.priceGbp;
     }
   }
-  return { bookedMinutes, doneMinutes, upcomingCostGbp, paidTotalGbp };
+  return {
+    bookedMinutes,
+    doneMinutes,
+    upcomingCostGbp,
+    paidTotalGbp,
+    hoursStillToTakeMinutes: block?.hoursBalanceMinutes ?? 0,
+  };
 }

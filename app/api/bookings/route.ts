@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getLessonById, getLessons, updateLesson } from "../../../lib/data";
+import { addHourCredit, getHoursBalanceMinutes, getLessonById, getLessons, updateLesson } from "../../../lib/data";
 import { getAvailability } from "../../../lib/availability";
 import { getPriceGbp } from "../../../lib/pricing";
 import { createBookedLesson, syncLessonToCalendar } from "../../../lib/bookings";
@@ -117,12 +117,35 @@ export async function PATCH(req: Request) {
       return NextResponse.json({ error: slot?.reason ? `That amended time is not available: ${slot.reason}.` : "That amended time is not available." }, { status: 409 });
     }
   }
+  // Block hours: a lesson paid from a block drew minutes from the
+  // pupil's balance when booked. Cancelling refunds them;
+  // amending the length adjusts the difference (drawing more
+  // needs enough balance left). Checked before anything changes.
+  const isBlock = existing.paymentMethod === "block";
+  let hoursDelta = 0; // positive refunds the pupil, negative draws
+  if (isBlock && status === "cancelled" && existing.status !== "cancelled") {
+    hoursDelta = existing.durationMinutes;
+  } else if (
+    isBlock && durationMinutes && durationMinutes !== existing.durationMinutes && status !== "cancelled"
+  ) {
+    hoursDelta = existing.durationMinutes - durationMinutes;
+    if (hoursDelta < 0) {
+      const balance = await getHoursBalanceMinutes(existing.pupilId);
+      if (balance < -hoursDelta) {
+        return NextResponse.json(
+          { error: `Not enough hours left to make this lesson longer — ${Math.floor(balance / 60)}h ${balance % 60}m still to take.` },
+          { status: 409 },
+        );
+      }
+    }
+  }
   const patch: Partial<Lesson> = {};
   if (date) patch.date = date;
   if (startTime) patch.startTime = startTime;
   if (durationMinutes) {
     patch.durationMinutes = durationMinutes;
-    patch.priceGbp = await getPriceGbp(existing.pupilId, durationMinutes);
+    // Block lessons keep price £0 — the block was paid up front.
+    if (!isBlock) patch.priceGbp = await getPriceGbp(existing.pupilId, durationMinutes);
   }
   if (pickup) patch.pickup = pickup;
   if (dropoff) patch.dropoff = dropoff;
@@ -130,6 +153,19 @@ export async function PATCH(req: Request) {
   if (paymentStatus) patch.paymentStatus = paymentStatus;
   const updated = await updateLesson(id, patch);
   if (!updated) return NextResponse.json({ error: "Lesson not found." }, { status: 404 });
+
+  if (hoursDelta !== 0) {
+    await addHourCredit({
+      id: `hours-${Date.now()}-${id}`,
+      pupilId: existing.pupilId,
+      minutes: hoursDelta,
+      amountGbp: 0,
+      kind: hoursDelta > 0 ? "refund" : "lesson",
+      lessonId: id,
+      note: status === "cancelled" ? "Lesson cancelled — hours refunded" : "Lesson length amended",
+      createdAt: new Date().toISOString(),
+    });
+  }
 
   // Keep the booked-lessons Google Calendar in step — best-effort,
   // never a failed amend/cancel. Cancelling deletes the event;

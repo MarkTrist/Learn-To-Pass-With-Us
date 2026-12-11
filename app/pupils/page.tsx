@@ -127,7 +127,8 @@ export default function PupilsPage() {
     <div>
       <h1>Pupils</h1>
       <p className="muted">
-        Everyone who has signed up as a pupil. Archive a pupil to hide them from this list and
+        Everyone who has signed up as a pupil. Open a pupil&apos;s profile for their progress,
+        licence checks, pricing and hours. Archive a pupil to hide them from this list and
         from pricing — unarchive to bring them back. Deleting removes their profile and lessons
         and cannot be undone.
       </p>
@@ -158,7 +159,7 @@ export default function PupilsPage() {
         !loadError &&
         pupils.map((pupil) => (
           <div key={pupil.id} className="card">
-            <h2>{pupil.name}</h2>
+            <h2><Link href={`/pupils/${pupil.id}`}>{pupil.name}</Link></h2>
             <p>
               {pupil.email}
               {pupil.homeAddress ? ` · ${pupil.homeAddress}` : ""}
@@ -170,11 +171,16 @@ export default function PupilsPage() {
             </p>
             <p>
               Hours booked: {formatHours(pupil.stats.bookedMinutes)} · Hours done:{" "}
-              {formatHours(pupil.stats.doneMinutes)} · Cost coming up: £
-              {pupil.stats.upcomingCostGbp} · Total paid: £{pupil.stats.paidTotalGbp}
+              {formatHours(pupil.stats.doneMinutes)}
+              {pupil.stats.hoursStillToTakeMinutes > 0
+                ? ` · Hours still to take: ${formatHours(pupil.stats.hoursStillToTakeMinutes)}`
+                : ""}{" "}
+              · Cost coming up: £{pupil.stats.upcomingCostGbp} · Total paid: £
+              {pupil.stats.paidTotalGbp}
             </p>
             <p>
-              <Link href="/progress">Progress</Link> · <Link href="/messages">Messages</Link>
+              <Link href={`/pupils/${pupil.id}`}>View profile</Link> ·{" "}
+              <Link href="/messages">Messages</Link>
             </p>
             <p style={{ marginTop: 12 }}>
               <button

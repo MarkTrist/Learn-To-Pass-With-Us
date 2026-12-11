@@ -4,21 +4,24 @@ import { estimateTravelMinutes, MAX_TRAVEL_MINUTES } from "./travel";
 import { fetchWorkShifts, isLiveCalendarConfigured } from "./google-calendar";
 
 /**
- * Availability — Mark's rules, set 2026-12-09.
+ * Availability — Mark's rules, set 2026-12-09, last-start rule
+ * changed 2026-12-11.
  *
- * Teaching hours: 07:00 (first lesson) to 18:00 (last lesson must
- * finish by 18:00), seven days a week — Sundays included.
- * Start times are on a
- * 30-minute grid, so a 90-minute lesson can start at 16:30 and
- * finish at 18:00, and a 2-hour lesson can start at 16:00.
+ * Teaching hours: the first lesson starts at 07:00 and the LAST
+ * lesson STARTS at 18:00 (6pm), seven days a week — Sundays
+ * included. A 1-hour lesson starting at 18:00 finishes at 19:00,
+ * a 2-hour lesson at 20:00. Start times are on a 30-minute grid.
+ * (Before 2026-12-11 the last lesson had to FINISH by 18:00;
+ * Mark changed it so the last available slot to book is 6pm.)
  *
  * Work (Connecteam via Google Calendar): Mark CAN teach on a work
  * day, but a lesson must FINISH at least 1 hour before a work shift
  * starts, and must START at least 1 hour after a work shift ends.
  * Lessons are never offered during a shift itself.
  * Consequence, by design: on a full shift day such as 2026-12-09
- * (08:30–16:30) there is no 1-hour+ slot — the morning window
- * 07:00–07:30 and the evening window 17:30–18:00 are both too short.
+ * (08:30–16:30) the morning window is too short (a lesson would
+ * have to finish by 07:30), but evening lessons can start at
+ * 17:30 or 18:00, an hour after the shift ends.
  *
  * Between lessons: a flat 30 minutes between lessons for DIFFERENT
  * pupils — no back-to-back bookings for a different pupil. That
@@ -53,8 +56,8 @@ import { fetchWorkShifts, isLiveCalendarConfigured } from "./google-calendar";
  * page always works.
  */
 
-export const TEACHING_START_MINUTES = 7 * 60; // 07:00
-export const TEACHING_END_MINUTES = 18 * 60; // 18:00, last lesson finishes by then
+export const TEACHING_START_MINUTES = 7 * 60; // 07:00, first lesson start
+export const TEACHING_LAST_START_MINUTES = 18 * 60; // 18:00, last lesson start (6pm slot)
 export const GAP_MINUTES = 30; // Flat gap between lessons for different pupils.
 export const WORK_BUFFER_MINUTES = 60;
 
@@ -158,6 +161,14 @@ export function checkSlot(
 ): { available: boolean; reason?: string } {
   const end = start + duration;
 
+  // Teaching hours: first lesson starts 07:00, last lesson starts
+  // 18:00 (it may finish after 18:00). Enforced here as well as in
+  // the slot list, so a booking request outside teaching hours is
+  // refused even if it never went through the booking screen.
+  if (start < TEACHING_START_MINUTES || start > TEACHING_LAST_START_MINUTES) {
+    return { available: false, reason: "Outside teaching hours (first lesson 7am, last lesson starts 6pm)" };
+  }
+
   // Work buffer: finish 1hr before work, start 1hr after work.
   for (const s of dayShifts) {
     if (end > s.start - WORK_BUFFER_MINUTES && start < s.end + WORK_BUFFER_MINUTES) {
@@ -226,7 +237,7 @@ export async function getAvailability(days = 14, opts: AvailabilityOptions = {})
       .sort((a, b) => toMinutes(a.startTime) - toMinutes(b.startTime));
     const dayShifts = shiftsForDate(iso, shifts);
 
-    for (let start = TEACHING_START_MINUTES; start + duration <= TEACHING_END_MINUTES; start += 30) {
+    for (let start = TEACHING_START_MINUTES; start <= TEACHING_LAST_START_MINUTES; start += 30) {
       const end = start + duration;
       const check = checkSlot(start, duration, dayLessons, dayShifts, opts);
       slots.push({ date: iso, startTime: toTime(start), endTime: toTime(end), available: check.available, reason: check.reason });

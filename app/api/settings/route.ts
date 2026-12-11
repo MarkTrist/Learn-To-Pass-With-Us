@@ -1,34 +1,80 @@
 import { NextResponse } from "next/server";
-import { getInstructorStatus, setInstructorStatus } from "../../../lib/data";
+import {
+  getInstructorStatus,
+  setInstructorStatus,
+  getStandardPrices,
+  setStandardPrices,
+} from "../../../lib/data";
 import type { InstructorStatus } from "../../../lib/types";
 
 /**
- * GET /api/settings — the site's public settings, currently just
- * Mark's instructor qualification: free lessons while training,
- * trainee driving instructor, or fully qualified ADI. The home
- * page reads this so pupils always see the current status.
+ * GET /api/settings — the site's public settings: Mark's instructor
+ * qualification (free lessons while training, trainee driving
+ * instructor, or fully qualified ADI) and the standard lesson
+ * prices. The home page, book page and settings page read this so
+ * pupils always see the current status and prices.
  *
- * POST /api/settings — { instructorStatus: "free" | "trainee" | "adi" }.
- * Mark moves this forward on the settings page as he qualifies.
+ * POST /api/settings — { instructorStatus?, prices? }.
+ * - instructorStatus: "free" | "trainee" | "adi" — Mark moves this
+ *   forward on the settings page as he qualifies.
+ * - prices: { 60, 90, 120 } standard prices in whole £. The
+ *   settings page only shows the price inputs when the status is
+ *   trainee or adi (while lessons are free every price is £0).
  * NOTE (demo): like the progress and pricing routes, this does not
  * yet check that the caller is the instructor from a real Auth.js
  * session — see the production hardening list in the README.
- * In production, only the signed-in instructor may change it.
+ * In production, only the signed-in instructor may change these.
  */
 export async function GET() {
-  const instructorStatus = await getInstructorStatus();
-  return NextResponse.json({ instructorStatus });
+  const [instructorStatus, prices] = await Promise.all([
+    getInstructorStatus(),
+    getStandardPrices(),
+  ]);
+  return NextResponse.json({ instructorStatus, prices });
 }
 
 export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}));
-  const instructorStatus = (body as { instructorStatus?: unknown }).instructorStatus;
-  if (instructorStatus !== "free" && instructorStatus !== "trainee" && instructorStatus !== "adi") {
-    return NextResponse.json(
-      { error: "instructorStatus must be \"free\", \"trainee\" or \"adi\"." },
-      { status: 400 },
-    );
+  const { instructorStatus, prices } = body as {
+    instructorStatus?: unknown;
+    prices?: Record<string, unknown>;
+  };
+
+  if (instructorStatus !== undefined) {
+    if (instructorStatus !== "free" && instructorStatus !== "trainee" && instructorStatus !== "adi") {
+      return NextResponse.json(
+        { error: "instructorStatus must be \"free\", \"trainee\" or \"adi\"." },
+        { status: 400 },
+      );
+    }
+    await setInstructorStatus(instructorStatus as InstructorStatus);
   }
-  const saved = await setInstructorStatus(instructorStatus as InstructorStatus);
-  return NextResponse.json({ instructorStatus: saved });
+
+  if (prices !== undefined) {
+    const cleaned: Partial<Record<number, number>> = {};
+    for (const duration of [60, 90, 120]) {
+      const value = prices[String(duration)];
+      if (value === undefined) continue;
+      if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 500) {
+        return NextResponse.json(
+          { error: "Prices must be numbers in £ between 0 and 500." },
+          { status: 400 },
+        );
+      }
+      cleaned[duration] = Math.round(value);
+    }
+    if (Object.keys(cleaned).length === 0) {
+      return NextResponse.json(
+        { error: "No prices given — send prices for 60, 90 and/or 120 minutes." },
+        { status: 400 },
+      );
+    }
+    await setStandardPrices(cleaned);
+  }
+
+  const [status, savedPrices] = await Promise.all([
+    getInstructorStatus(),
+    getStandardPrices(),
+  ]);
+  return NextResponse.json({ instructorStatus: status, prices: savedPrices });
 }

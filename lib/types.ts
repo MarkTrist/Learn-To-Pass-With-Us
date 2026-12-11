@@ -58,8 +58,31 @@ export interface User {
 }
 
 export type LessonStatus = "booked" | "cancelled" | "completed";
-export type PaymentMethod = "stripe" | "cash" | "free";
+/** How a lesson is paid for: card (Stripe), cash on the day, free
+ * while the instructor trains, or drawn from a block of lessons
+ * the pupil bought in advance (see HourCredit below). */
+export type PaymentMethod = "stripe" | "cash" | "free" | "block";
 export type PaymentStatus = "paid" | "cash-due" | "refunded" | "free";
+
+/** One entry in a pupil's hours ledger. A pupil can buy a block
+ * of 10 lessons (10 hours) at 10% off the hourly rate; the hours
+ * sit as a balance ("hours still to take") and booking a lesson
+ * draws from it. Positive minutes add hours (block purchase,
+ * refund of a cancelled lesson, instructor adding hours by hand);
+ * negative minutes draw hours for a booked lesson. The balance is
+ * the sum of minutes. amountGbp is the money paid for a purchase
+ * entry (0 for draws/refunds), so "total paid" can include blocks. */
+export interface HourCredit {
+  id: string;
+  pupilId: string;
+  minutes: number;
+  amountGbp: number;
+  kind: "block-purchase" | "lesson" | "refund" | "manual";
+  lessonId?: string;
+  stripeSessionId?: string;
+  note?: string;
+  createdAt: string;
+}
 
 export interface Lesson {
   id: string;

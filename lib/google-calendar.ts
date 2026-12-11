@@ -179,7 +179,11 @@ async function lessonEventBody(lesson: Lesson): Promise<calendar_v3.Schema$Event
   // which would be wrong in BST).
   const end = addMinutes(lesson.date, lesson.startTime, lesson.durationMinutes);
   const payment =
-    lesson.paymentMethod === "cash" ? "Cash due on the day" : "Paid by card";
+    lesson.paymentMethod === "cash"
+      ? "Cash due on the day"
+      : lesson.paymentMethod === "block"
+        ? "Paid from a block of lessons"
+        : "Paid by card";
   let status: string;
   try {
     status = await getInstructorStatus();
@@ -191,7 +195,9 @@ async function lessonEventBody(lesson: Lesson): Promise<calendar_v3.Schema$Event
   const priceLine =
     status === "free"
       ? "Price: Free — no payment taken while your instructor trains"
-      : `Price: £${lesson.priceGbp} — ${payment}`;
+      : lesson.paymentMethod === "block"
+        ? `Price: ${payment} (hours drawn from their block)`
+        : `Price: £${lesson.priceGbp} — ${payment}`;
   return {
     summary: `Driving lesson — ${lesson.pupilName}`,
     description:

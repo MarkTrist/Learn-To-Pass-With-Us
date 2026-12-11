@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import {
   readSession,
   SESSION_CHANGED_EVENT,
@@ -51,8 +52,14 @@ export default function LicencePage() {
   }, []);
 
   // The record shown is the signed-in pupil's; re-load it whenever
-  // the session changes (sign-in, sign-out, Google sign-in).
+  // the session changes (sign-in, sign-out, Google sign-in). The
+  // instructor does not use this page — licence details live on
+  // each pupil's profile — so there is nothing to load for him.
   useEffect(() => {
+    if (session?.role === "instructor") {
+      setLoading(false);
+      return;
+    }
     async function load() {
       setLoading(true);
       const pupilId = session?.id || "";
@@ -69,7 +76,7 @@ export default function LicencePage() {
       setLoading(false);
     }
     load();
-  }, [session?.id]);
+  }, [session?.id, session?.role]);
 
   async function saveTheory() {
     const res = await fetch("/api/pupil", {
@@ -94,6 +101,18 @@ export default function LicencePage() {
   }
 
   const isInstructor = session?.role === "instructor";
+
+  // The instructor has no Licence tab: each pupil's licence
+  // details and checks live on their profile instead.
+  if (isInstructor) {
+    return (
+      <div className="card">
+        <h1>Licence details</h1>
+        <p>Licence details live on each pupil&apos;s profile now.</p>
+        <p><Link href="/pupils">Go to Pupils</Link></p>
+      </div>
+    );
+  }
 
   return (
     <div>

@@ -1,25 +1,36 @@
 import { NextResponse } from "next/server";
-import { getUsers } from "../../../lib/data";
-import { STANDARD_PRICES, getPupilPrices, setPupilPrice } from "../../../lib/pricing";
+import { getPupilPrices as getCustomPrices, getStandardPrices, getUsers } from "../../../lib/data";
+import { getPupilPrices, setPupilPrice } from "../../../lib/pricing";
 
 /**
- * GET /api/pricing — standard prices plus every pupil's prices
- * (standard, unless the instructor set a custom price for them).
+ * GET /api/pricing — standard prices plus every pupil's prices.
+ * Each pupil carries `prices` (what they actually pay: custom if
+ * set, otherwise standard; all £0 while lessons are free) and
+ * `customPrices` (only the durations the instructor set by hand —
+ * a missing duration means "standard", so the pupil profile can
+ * show blank inputs for standard). ?pupilId=… returns just that
+ * pupil (archived pupils included, for their profile page).
  * POST /api/pricing — instructor sets a custom price for one pupil.
  * Body: { pupilId, durationMinutes: 60|90|120, priceGbp: number|null }
  * priceGbp null clears the custom price back to standard.
  * Demo only: in production, check the caller is the instructor.
  */
-export async function GET() {
-  const users = await getUsers();
-  const pupils = await Promise.all(
-    users
-      .filter((u) => u.role === "pupil" && !u.archivedAt)
-      .map(async (u) => ({
-        id: u.id, name: u.name, email: u.email, prices: await getPupilPrices(u.id),
-      })),
+export async function GET(req: Request) {
+  const pupilId = new URL(req.url).searchParams.get("pupilId");
+  const [users, standard] = await Promise.all([getUsers(), getStandardPrices()]);
+  const selected = users.filter(
+    (u) => u.role === "pupil" && (pupilId ? u.id === pupilId : !u.archivedAt),
   );
-  return NextResponse.json({ standard: STANDARD_PRICES, pupils });
+  const pupils = await Promise.all(
+    selected.map(async (u) => ({
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      prices: await getPupilPrices(u.id),
+      customPrices: await getCustomPrices(u.id),
+    })),
+  );
+  return NextResponse.json({ standard, pupils });
 }
 
 export async function POST(req: Request) {
@@ -34,5 +45,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Price must be a number in £, or null to use the standard price." }, { status: 400 });
   }
   await setPupilPrice(pupilId, Number(durationMinutes), priceGbp ?? null);
-  return NextResponse.json({ pupilId, prices: await getPupilPrices(pupilId) });
+  return NextResponse.json({
+    pupilId,
+    prices: await getPupilPrices(pupilId),
+    customPrices: await getCustomPrices(pupilId),
+  });
 }

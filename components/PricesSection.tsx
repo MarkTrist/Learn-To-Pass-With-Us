@@ -1,22 +1,36 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { InstructorStatus } from "../lib/types";
 
 /**
  * Prices card on the home page. The prices shown depend on the
- * instructor status (see /api/settings): while lessons are free,
- * the card says so and shows the prices that will apply once the
- * instructor is qualified — it must never present £40/£60/£80 as
- * the current price of a free lesson.
+ * instructor status and the standard prices the instructor has set
+ * (see /api/settings): while lessons are free, the card says so and
+ * shows the prices that will apply once the instructor is
+ * qualified — it must never present the standard prices as the
+ * current price of a free lesson. Once lessons are chargeable it
+ * also shows the block of 10 lessons (10 hours at 10% off the
+ * hourly rate).
  */
 export default function PricesSection() {
   const [isFree, setIsFree] = useState(false);
+  // Standard prices from the server; the defaults below show until
+  // the fetch lands (and if it fails).
+  const [prices, setPrices] = useState<Record<number, number>>({ 60: 40, 90: 60, 120: 80 });
 
   useEffect(() => {
     fetch("/api/settings")
       .then((r) => r.json())
-      .then((d) => setIsFree(d.instructorStatus === "free"))
+      .then((d) => {
+        setIsFree(d.instructorStatus === "free");
+        if (d.prices) {
+          setPrices({
+            60: d.prices[60] ?? 40,
+            90: d.prices[90] ?? 60,
+            120: d.prices[120] ?? 80,
+          });
+        }
+      })
       .catch(() => setIsFree(false));
   }, []);
 
@@ -24,9 +38,12 @@ export default function PricesSection() {
     <section className="card">
       <h2>Prices</h2>
       {isFree ? (
-        <p>Lessons are currently free of charge while your instructor trains to become a qualified ADI. Once qualified, prices will be: 1 hour £40 · 1.5 hours £60 · 2 hours £80. Lessons run 7am–6pm. Your instructor may set a different price for you — that price is applied when you book.</p>
+        <p>Lessons are currently free of charge while your instructor trains to become a qualified ADI. Once qualified, prices will be: 1 hour £{prices[60]} · 1.5 hours £{prices[90]} · 2 hours £{prices[120]}. First lesson 7am, last lesson starts 6pm, seven days a week. Your instructor may set a different price for you — that price is applied when you book.</p>
       ) : (
-        <p>1 hour £40 · 1.5 hours £60 · 2 hours £80. Lessons run 7am–6pm. Your instructor may set a different price for you — that price is applied when you book.</p>
+        <>
+          <p>1 hour £{prices[60]} · 1.5 hours £{prices[90]} · 2 hours £{prices[120]}. First lesson 7am, last lesson starts 6pm, seven days a week. Your instructor may set a different price for you — that price is applied when you book.</p>
+          <p>Block of 10 lessons (10 hours): £{prices[60] * 9} — 10% off the hourly rate, book against the hours whenever suits you.</p>
+        </>
       )}
     </section>
   );

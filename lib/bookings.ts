@@ -1,7 +1,9 @@
 import {
   findLessonByStripeSessionId,
   findLessonByStripeSessionIdTx,
+  getHoursBalanceMinutesTx,
   getUserById,
+  insertHourCreditTx,
   insertLessonTx,
   listBookedLessonsForDateTx,
   updateLesson,
@@ -39,7 +41,8 @@ export interface BookingInput {
   durationMinutes?: number;
   pickup?: string;
   dropoff?: string;
-  paymentMethod?: "stripe" | "cash" | "free";
+  /** "block" pays from the pupil's bought hours (see HourCredit). */
+  paymentMethod?: "stripe" | "cash" | "free" | "block";
   pupilId?: string;
   /** Stripe Checkout session id, when the lesson was paid by card. */
   stripeSessionId?: string;
@@ -85,7 +88,11 @@ export async function createBookedLesson(
   if (!pupilUser || pupilUser.role !== "pupil") {
     return { error: "Please log in as a pupil to book a lesson.", status: 401 };
   }
-  const priceGbp = await getPriceGbp(pupil, duration);
+  // Paying from a block of lessons: the lesson itself costs £0
+  // (the block was paid for up front) and its minutes are drawn
+  // from the pupil's hours balance inside the transaction below.
+  const payFromBlock = !isFree && paymentMethod === "block";
+  const priceGbp = payFromBlock ? 0 : await getPriceGbp(pupil, duration);
 
   // Work shifts for the day are read BEFORE the transaction, so the
   // advisory lock below is not held during a Google Calendar call.
@@ -97,6 +104,18 @@ export async function createBookedLesson(
     // Serialise bookings for this date: while this transaction
     // runs, no other booking for the same date can check or insert.
     await client.sql`SELECT pg_advisory_xact_lock(hashtext(${date}))`;
+    // Paying from a block also serialises on the pupil, so two
+    // bookings on different dates cannot both draw the same hours.
+    if (payFromBlock) {
+      await client.sql`SELECT pg_advisory_xact_lock(hashtext(${`hours:${pupil}`}))`;
+      const balance = await getHoursBalanceMinutesTx(client, pupil);
+      if (balance < duration) {
+        return {
+          error: `Not enough hours left — ${Math.floor(balance / 60)}h ${balance % 60}m still to take, and this lesson is ${duration} minutes. Buy another block or pay for this lesson instead.`,
+          status: 409,
+        };
+      }
+    }
 
     // Re-check the slot against the full availability rules
     // (teaching hours, 1hr work buffer, flat 30-min gap, max
@@ -128,8 +147,8 @@ export async function createBookedLesson(
       pickup,
       dropoff,
       status: "booked",
-      paymentMethod: paymentMethod === "cash" ? "cash" : paymentMethod === "free" ? "free" : "stripe",
-      paymentStatus: paymentMethod === "cash" ? "cash-due" : paymentMethod === "free" ? "free" : "paid",
+      paymentMethod: payFromBlock ? "block" : paymentMethod === "cash" ? "cash" : paymentMethod === "free" ? "free" : "stripe",
+      paymentStatus: payFromBlock ? "paid" : paymentMethod === "cash" ? "cash-due" : paymentMethod === "free" ? "free" : "paid",
       priceGbp,
       stripeSessionId: stripeSessionId || undefined,
       createdAt: new Date().toISOString(),
@@ -144,6 +163,20 @@ export async function createBookedLesson(
         if (existing) return { lesson: existing };
       }
       return { error: "That slot is not available.", status: 409 };
+    }
+    // Draw the lesson's minutes from the pupil's block hours, in
+    // the same transaction — the balance was checked above under
+    // the per-pupil lock, so it cannot go negative.
+    if (payFromBlock) {
+      await insertHourCreditTx(client, {
+        id: `hours-${Date.now()}-${inserted.id}`,
+        pupilId: pupil,
+        minutes: -duration,
+        amountGbp: 0,
+        kind: "lesson",
+        lessonId: inserted.id,
+        createdAt: new Date().toISOString(),
+      });
     }
     return { lesson: inserted };
   });

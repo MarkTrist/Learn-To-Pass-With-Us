@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import SessionSync from "../components/SessionSync";
 import TermsModal from "../components/TermsModal";
+import HeaderNav from "../components/HeaderNav";
 import HeaderSession from "../components/HeaderSession";
 
 export const metadata = {
@@ -18,12 +19,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <TermsModal />
         <header>
           <Link href="/" className="brand">Learn To Pass With Us</Link>
-          <Link href="/book">Book a lesson</Link>
-          <Link href="/schedule">Schedule</Link>
-          <Link href="/progress">Progress</Link>
-          <Link href="/messages">Messages</Link>
-          <Link href="/licence">Licence</Link>
-          <Link href="/dashboard">Dashboard</Link>
+          <HeaderNav />
           <HeaderSession />
         </header>
         <main>{children}</main>

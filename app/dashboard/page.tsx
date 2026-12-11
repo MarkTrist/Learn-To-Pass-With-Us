@@ -98,16 +98,16 @@ export default function DashboardPage() {
     <div>
       <h1>Dashboard</h1>
       {session?.role === "instructor" ? (
-        <p><Link href="/schedule">Schedule</Link> · <Link href="/pupils">Pupils</Link> · <Link href="/progress">Pupil progress</Link> · <Link href="/messages">Messages</Link> · <Link href="/pricing">Pupil pricing</Link> · <Link href="/settings">Settings &amp; delete account</Link></p>
+        <p><Link href="/schedule">Schedule</Link> · <Link href="/pupils">Pupils</Link> · <Link href="/messages">Messages</Link> · <Link href="/settings">Settings &amp; delete account</Link></p>
       ) : (
-        <p><Link href="/book">Book a lesson</Link> · <Link href="/progress">My progress</Link> · <Link href="/messages">Messages</Link> · <Link href="/licence">Licence</Link> · <Link href="/settings">Settings &amp; delete account</Link></p>
+        <p><Link href="/book">Book a lesson</Link> · <Link href="/progress">My progress</Link> · <Link href="/hours">My hours</Link> · <Link href="/messages">Messages</Link> · <Link href="/licence">Licence</Link> · <Link href="/settings">Settings &amp; delete account</Link></p>
       )}
       {message && <p>{message}</p>}
       {lessons.length === 0 && <p className="card">No lessons yet — <Link href="/book">book your first lesson</Link>.</p>}
       {lessons.map((lesson) => (
         <div key={lesson.id} className="card">
           <h2>{formatDateShort(lesson.date)} at {lesson.startTime} — {lesson.durationMinutes} min — {lesson.status === "completed" ? "Done" : lesson.status}</h2>
-          <p>Pupil: {lesson.pupilName} · Pickup: {lesson.pickup}{lesson.dropoff ? ` · Drop-off: ${lesson.dropoff}` : ""} · {lesson.paymentMethod === "free" ? "Free — no payment" : `£${lesson.priceGbp} · ${lesson.paymentMethod === "cash" ? (lesson.paymentStatus === "paid" ? "Cash received" : "Cash due") : "Paid by card"}`}</p>
+          <p>Pupil: {lesson.pupilName} · Pickup: {lesson.pickup}{lesson.dropoff ? ` · Drop-off: ${lesson.dropoff}` : ""} · {lesson.paymentMethod === "free" ? "Free — no payment" : lesson.paymentMethod === "block" ? "Paid from block hours" : `£${lesson.priceGbp} · ${lesson.paymentMethod === "cash" ? (lesson.paymentStatus === "paid" ? "Cash received" : "Cash due") : "Paid by card"}`}</p>
           <AddToCalendar lesson={lesson} />
           {lesson.status === "completed" ? (
             <p style={{ marginTop: 12 }} className="muted">Done — this lesson counts towards the pupil&apos;s hours done.</p>
