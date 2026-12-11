@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { Lesson } from "../../lib/types";
+import { formatDateShort } from "../../lib/calendar";
 import AddToCalendar from "../../components/AddToCalendar";
 import {
   readSession,
@@ -71,7 +72,7 @@ export default function SchedulePage() {
       {!loading && !loadError && upcoming.length === 0 && <p>No lessons booked yet.</p>}
       {!loading && !loadError && upcoming.map((lesson) => (
         <div key={lesson.id} className="card">
-          <h2>{lesson.date} at {lesson.startTime} — {lesson.durationMinutes} minutes</h2>
+          <h2>{formatDateShort(lesson.date)} at {lesson.startTime} — {lesson.durationMinutes} minutes</h2>
           <p>Pupil: {lesson.pupilName} · Pickup: {lesson.pickup}</p>
           <p>Payment: {lesson.paymentMethod === "free" ? "Free — no payment" : `${lesson.paymentMethod === "cash" ? "Cash due on the day" : "Paid by card"} · £${lesson.priceGbp}`}</p>
           {lesson.notes && <p className="muted">{lesson.notes}</p>}

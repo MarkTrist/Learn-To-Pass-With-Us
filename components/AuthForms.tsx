@@ -27,6 +27,7 @@ export function SignupForm({ role }: { role: Role }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [passcode, setPasscode] = useState("");
   const [homeAddress, setHomeAddress] = useState("");
   const [altLabel, setAltLabel] = useState("");
@@ -68,7 +69,11 @@ export function SignupForm({ role }: { role: Role }) {
         <label>Email</label>
         <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
         <label>Password (at least 8 characters)</label>
-        <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} autoComplete="new-password" />
+        <input type={showPassword ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} autoComplete="new-password" />
+        <label style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: "normal" }}>
+          <input type="checkbox" checked={showPassword} onChange={(e) => setShowPassword(e.target.checked)} style={{ width: "auto" }} />
+          Show password
+        </label>
         {isPupil && (
           <>
             <label>Full home address</label>
@@ -117,6 +122,7 @@ export function LoginForm({ role }: { role: Role }) {
   const isPupil = role === "pupil";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [message, setMessage] = useState("");
   const [wrongRole, setWrongRole] = useState(false);
 
@@ -152,7 +158,11 @@ export function LoginForm({ role }: { role: Role }) {
         <label>Email</label>
         <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
         <label>Password</label>
-        <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" />
+        <input type={showPassword ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" />
+        <label style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: "normal" }}>
+          <input type="checkbox" checked={showPassword} onChange={(e) => setShowPassword(e.target.checked)} style={{ width: "auto" }} />
+          Show password
+        </label>
         <button type="submit">Log in</button>
       </form>
       <p>

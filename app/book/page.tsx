@@ -59,6 +59,16 @@ export default function BookPage() {
   const [showRequest, setShowRequest] = useState(false);
   const [preferredTime, setPreferredTime] = useState("");
   const [requestNote, setRequestNote] = useState("");
+  // The lesson just booked, if any — shown in a confirmation
+  // pop-up with OK (book another) and Take Me To My Schedule.
+  const [bookedLesson, setBookedLesson] = useState<{
+    date: string;
+    startTime: string;
+    durationMinutes: number;
+    pickup: string;
+    dropoff: string;
+    priceGbp: number;
+  } | null>(null);
 
   // Mini calendar for the date: a small month grid the pupil clicks,
   // instead of typing a date. Only today through 13 days ahead can
@@ -194,9 +204,31 @@ export default function BookPage() {
     });
     const data = await res.json();
     if (!res.ok) { setMessage(data.error || "Booking failed."); return; }
-    setMessage(isFree
-      ? `Booked for ${date} at ${time} (${duration} min). This lesson is free — no payment is needed. Pickup: ${pickup.trim()}. Drop-off: ${dropoff.trim()}.`
-      : `Booked for ${date} at ${time} (${duration} min). Cash is due on the day — please bring £${data.lesson?.priceGbp ?? price}. Pickup: ${pickup.trim()}. Drop-off: ${dropoff.trim()}.`);
+    // Show the confirmation pop-up instead of an inline message.
+    setBookedLesson({
+      date,
+      startTime: time,
+      durationMinutes: duration,
+      pickup: pickup.trim(),
+      dropoff: dropoff.trim(),
+      priceGbp: data.lesson?.priceGbp ?? price,
+    });
+  }
+
+  /** Back to a fresh booking form, so another lesson can be booked. */
+  function resetForm() {
+    setBookedLesson(null);
+    setMessage("");
+    setDate("");
+    setTime("");
+    setDuration(60);
+    setSlots([]);
+    setSlotsReady(false);
+    setShowRequest(false);
+    setPickupChoice(addressOptions[0]?.address || "");
+    setPickupOther("");
+    setDropoffChoice("");
+    setDropoffOther("");
   }
 
   async function requestTime(e: React.FormEvent) {
@@ -345,6 +377,31 @@ export default function BookPage() {
             </form>
           )}
       </div>
+
+      {bookedLesson && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Lesson booked">
+          <div className="modal">
+            <h2>Lesson booked!</h2>
+            <p>
+              Your lesson is booked for <strong>{formatDateLong(bookedLesson.date)}</strong> at{" "}
+              <strong>{bookedLesson.startTime}</strong> ({bookedLesson.durationMinutes} minutes).
+            </p>
+            <p className="muted">
+              Pickup: {bookedLesson.pickup}<br />
+              Drop-off: {bookedLesson.dropoff}<br />
+              {isFree
+                ? "Free — no payment is needed."
+                : `£${bookedLesson.priceGbp} — cash due on the day, please bring it with you.`}
+            </p>
+            <p>
+              <button type="button" onClick={resetForm}>OK</button>{" "}
+              <button type="button" className="secondary" onClick={() => { window.location.href = "/schedule"; }}>
+                Take Me To My Schedule
+              </button>
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,5 +1,14 @@
 import type { Lesson } from "./types";
 
+/** Format an ISO date (YYYY-MM-DD) as DD-MM-YYYY, e.g. 13-12-2026.
+ * Reorders the string rather than parsing a Date, so the day can
+ * never shift across a timezone. Falls back to the input if it
+ * is not in YYYY-MM-DD shape. */
+export function formatDateShort(iso: string): string {
+  const [y, m, d] = iso.split("-");
+  return y && m && d ? `${d}-${m}-${y}` : iso;
+}
+
 /** Format an ISO date + HH:MM into an iCalendar UTC timestamp. */
 function toIcsDate(date: string, time: string) {
   const [y, m, d] = date.split("-").map(Number);
