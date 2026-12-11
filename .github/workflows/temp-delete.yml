@@ -1,0 +1,23 @@
+name: Delete test pupil
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  delete:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Delete the test pupil account
+        run: |
+          set -e
+          curl -sS -X DELETE https://learn-to-pass-with-us.vercel.app/api/account -H "Content-Type: application/json" -d '{"userId": "user-1796989743558"}'
+          echo
+          rm -f .github/workflows/temp-delete.yml
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Clean up: remove temporary delete workflow" || echo "nothing to commit"
+          git push
