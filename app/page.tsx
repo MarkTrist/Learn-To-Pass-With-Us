@@ -1,13 +1,11 @@
 import Image from "next/image";
 import Link from "next/link";
-import TermsModal from "../components/TermsModal";
 import InstructorStatus from "../components/InstructorStatus";
 import PricesSection from "../components/PricesSection";
 
 export default function Home() {
   return (
     <>
-      <TermsModal />
       <section className="hero">
         <h1>Learn To Pass With Us</h1>
         <p>Patient, friendly driving lessons — book online, pay by card or cash, and track your progress to test day.</p>

@@ -13,6 +13,30 @@ import {
 /** Select value meaning "the pupil types an address instead". */
 const OTHER_ADDRESS = "__other__";
 
+/** Local date → YYYY-MM-DD (no UTC shift). */
+function isoLocal(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function addDaysIso(iso: string, days: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return isoLocal(new Date(y, m - 1, d + days));
+}
+
+/** "2026-12-13" → "Sun 13 December 2026". */
+function formatDateLong(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+}
+
 export default function BookPage() {
   const [session, setSession] = useState<ClientSession | null>(null);
   const [sessionChecked, setSessionChecked] = useState(false);
@@ -35,6 +59,45 @@ export default function BookPage() {
   const [showRequest, setShowRequest] = useState(false);
   const [preferredTime, setPreferredTime] = useState("");
   const [requestNote, setRequestNote] = useState("");
+
+  // Mini calendar for the date: a small month grid the pupil clicks,
+  // instead of typing a date. Only today through 13 days ahead can
+  // be picked — that is the window /api/availability returns (14
+  // days), and past dates have no times. This also stops a mistyped
+  // year (e.g. 2006) leaving the pupil with no times and no clue why.
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [calendarMonth, setCalendarMonth] = useState<{ y: number; m: number }>(() => {
+    const now = new Date();
+    return { y: now.getFullYear(), m: now.getMonth() };
+  });
+  const todayIso = isoLocal(new Date());
+  const maxIso = addDaysIso(todayIso, 13);
+  const monthName = new Date(calendarMonth.y, calendarMonth.m, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+  const firstWeekday = (new Date(calendarMonth.y, calendarMonth.m, 1).getDay() + 6) % 7; // Monday first
+  const daysInMonth = new Date(calendarMonth.y, calendarMonth.m + 1, 0).getDate();
+  const atCurrentMonth =
+    calendarMonth.y === Number(todayIso.slice(0, 4)) && calendarMonth.m === Number(todayIso.slice(5, 7)) - 1;
+  const atMaxMonth =
+    calendarMonth.y === Number(maxIso.slice(0, 4)) && calendarMonth.m === Number(maxIso.slice(5, 7)) - 1;
+
+  function openCalendar() {
+    if (calendarOpen) { setCalendarOpen(false); return; }
+    if (date) {
+      const [y, m] = date.split("-").map(Number);
+      setCalendarMonth({ y, m: m - 1 });
+    } else {
+      const now = new Date();
+      setCalendarMonth({ y: now.getFullYear(), m: now.getMonth() });
+    }
+    setCalendarOpen(true);
+  }
+
+  function shiftMonth(delta: number) {
+    setCalendarMonth((cur) => {
+      const d = new Date(cur.y, cur.m + delta, 1);
+      return { y: d.getFullYear(), m: d.getMonth() };
+    });
+  }
 
   useEffect(() => {
     setSession(readSession());
@@ -189,25 +252,63 @@ export default function BookPage() {
         )}
         <p className="muted">You can save more addresses in <Link href="/settings">Settings</Link>, and they will appear here.</p>
         <label>Lesson length</label>
-        <select value={duration} onChange={(e) => setDuration(Number(e.target.value))}>
-          {LESSON_DURATIONS.map((d) => <option key={d.minutes} value={d.minutes}>{d.label} — {isFree ? "Free" : `£${d.priceGbp}`}</option>)}
-        </select>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {LESSON_DURATIONS.map((d) => (
+            <button key={d.minutes} type="button" className={duration === d.minutes ? "" : "secondary"} onClick={() => setDuration(d.minutes)} style={{ flex: "1 1 0" }}>
+              {d.label} — {isFree ? "Free" : `£${d.priceGbp}`}
+            </button>
+          ))}
+        </div>
         <label>Date</label>
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+        <div style={{ position: "relative" }}>
+          <button type="button" className="secondary" onClick={openCalendar} style={{ width: "100%", textAlign: "left" }}>
+            {date ? formatDateLong(date) : "Choose a date"}
+          </button>
+          {calendarOpen && (
+            <>
+              <div onClick={() => setCalendarOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 40 }} aria-hidden="true" />
+              <div className="card" style={{ position: "absolute", zIndex: 50, marginTop: 8, padding: 12, width: 300, maxWidth: "100%" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                  <button type="button" className="secondary" disabled={atCurrentMonth} onClick={() => shiftMonth(-1)} aria-label="Previous month">‹</button>
+                  <strong>{monthName}</strong>
+                  <button type="button" className="secondary" disabled={atMaxMonth} onClick={() => shiftMonth(1)} aria-label="Next month">›</button>
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 4, textAlign: "center" }}>
+                  {["M", "T", "W", "T", "F", "S", "S"].map((w, i) => (
+                    <span key={i} className="muted" style={{ fontSize: 12 }}>{w}</span>
+                  ))}
+                  {Array.from({ length: firstWeekday }, (_, i) => <span key={`blank-${i}`} />)}
+                  {Array.from({ length: daysInMonth }, (_, i) => {
+                    const day = i + 1;
+                    const iso = isoLocal(new Date(calendarMonth.y, calendarMonth.m, day));
+                    const disabled = iso < todayIso || iso > maxIso;
+                    const selected = iso === date;
+                    return (
+                      <button key={day} type="button" disabled={disabled} className={selected ? "" : "secondary"} style={{ padding: "6px 0" }} onClick={() => { setDate(iso); setCalendarOpen(false); }}>
+                        {day}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="muted" style={{ margin: "8px 0 0" }}>Lessons can be booked for the next 14 days.</p>
+              </div>
+            </>
+          )}
+        </div>
         {!ready && <p className="muted">Choose your pickup and drop-off addresses and a date above, and available times will show here.</p>}
         {ready && loadingSlots && <p>Checking times for that date…</p>}
         {ready && slotsReady && (
           <>
             <label>Time</label>
-            <select value={time} onChange={(e) => setTime(e.target.value)} required>
-              <option value="">Choose a time</option>
-              {slots.map((s) => (
-                <option key={s.startTime} value={s.startTime} disabled={!s.available}>
-                  {s.startTime}–{s.endTime}{s.available ? "" : ` — unavailable (${s.reason || "busy"})`}
-                </option>
-              ))}
-            </select>
-            {availableSlots.length === 0 && (
+            {availableSlots.length > 0 ? (
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                {availableSlots.map((s) => (
+                  <button key={s.startTime} type="button" className={time === s.startTime ? "" : "secondary"} onClick={() => setTime(s.startTime)}>
+                    {s.startTime}
+                  </button>
+                ))}
+              </div>
+            ) : (
               <p>No times available on {date} for a {duration}-minute lesson from those addresses. You can request another time below.</p>
             )}
           </>

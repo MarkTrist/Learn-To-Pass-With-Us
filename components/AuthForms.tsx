@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { signIn } from "next-auth/react";
+import { writeSession } from "../lib/client-session";
 
 type Role = "pupil" | "instructor";
 
@@ -46,8 +47,9 @@ export function SignupForm({ role }: { role: Role }) {
       setMessage(data.error || "Sign-up failed. Please try again.");
       return;
     }
-    // Demo session — replace with Auth.js / a real session cookie in production.
-    localStorage.setItem("ltpwu-demo-session", JSON.stringify(data.user));
+    // Write the session through the shared helper so every page
+    // (including the Terms splash) is told the session changed.
+    writeSession(data.user);
     setMessage(isPupil
       ? "Account created. Please agree to the terms on the next screen."
       : "Instructor account created.");
@@ -134,7 +136,9 @@ export function LoginForm({ role }: { role: Role }) {
       setMessage(`That email belongs to a ${data.user.role} account.`);
       return;
     }
-    localStorage.setItem("ltpwu-demo-session", JSON.stringify(data.user));
+    // Write the session through the shared helper so every page
+    // (including the Terms splash) is told the session changed.
+    writeSession(data.user);
     window.location.href = "/dashboard";
   }
 

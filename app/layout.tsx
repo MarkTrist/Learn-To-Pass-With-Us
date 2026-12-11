@@ -2,6 +2,7 @@ import "./globals.css";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import SessionSync from "../components/SessionSync";
+import TermsModal from "../components/TermsModal";
 import HeaderSession from "../components/HeaderSession";
 
 export const metadata = {
@@ -14,6 +15,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en-GB">
       <body>
         <SessionSync />
+        <TermsModal />
         <header>
           <Link href="/" className="brand">Learn To Pass With Us</Link>
           <Link href="/book">Book a lesson</Link>
