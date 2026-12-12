@@ -78,6 +78,11 @@ export default function BookPage() {
   const [duration, setDuration] = useState(60);
   const [date, setDate] = useState("");
   const [slots, setSlots] = useState<AvailabilitySlot[]>([]);
+  // Dates in the 14-day window with at least one available slot
+  // for the chosen length/addresses, for dots on the calendar.
+  // Null until addresses are chosen (availability depends on
+  // travel between lessons, so it can't be known before then).
+  const [availableDates, setAvailableDates] = useState<Set<string> | null>(null);
   const [time, setTime] = useState("");
   const [payment, setPayment] = useState<"stripe" | "cash" | "block" | "free">("stripe");
   const [message, setMessage] = useState("");
@@ -293,6 +298,23 @@ export default function BookPage() {
 
   const availableSlots = slots.filter((s) => s.available);
 
+  // Calendar dots: once pickup + drop-off are chosen, fetch the
+  // whole 14-day window so days with a free slot can be marked.
+  useEffect(() => {
+    if (!pickup.trim() || !dropoff.trim() || !bookingPupilId) { setAvailableDates(null); return; }
+    const q = new URLSearchParams({
+      duration: String(duration), pickup: pickup.trim(), dropoff: dropoff.trim(), pupilId: bookingPupilId,
+    });
+    let cancelled = false;
+    fetch(`/api/availability?${q.toString()}`).then((r) => r.json()).then((d) => {
+      if (cancelled) return;
+      const dates = new Set<string>();
+      (d.slots || []).forEach((s: AvailabilitySlot) => { if (s.available) dates.add(s.date); });
+      setAvailableDates(dates);
+    }).catch(() => { if (!cancelled) setAvailableDates(null); });
+    return () => { cancelled = true; };
+  }, [pickup, dropoff, duration, bookingPupilId]);
+
   // Add a free block (while lessons are free) or buy one (once
   // charging, pupil only — the instructor can't pay by card for
   // them) without leaving the booking page.
@@ -503,14 +525,39 @@ export default function BookPage() {
                     const iso = isoLocal(new Date(calendarMonth.y, calendarMonth.m, day));
                     const disabled = iso < todayIso || iso > maxIso;
                     const selected = iso === date;
+                    const isToday = iso === todayIso;
+                    const hasSlots = !disabled && availableDates !== null && availableDates.has(iso);
+                    const noSlots = !disabled && availableDates !== null && !availableDates.has(iso);
                     return (
-                      <button key={day} type="button" disabled={disabled} className={selected ? "" : "secondary"} style={{ padding: "6px 0" }} onClick={() => { setDate(iso); setCalendarOpen(false); }}>
+                      <button
+                        key={day}
+                        type="button"
+                        disabled={disabled}
+                        className={selected ? "" : "secondary"}
+                        aria-label={`${formatDateLong(iso)}${isToday ? " (today)" : ""}${hasSlots ? " — times available" : noSlots ? " — no times available" : ""}`}
+                        style={{
+                          padding: "6px 0 4px",
+                          fontWeight: isToday || hasSlots ? 800 : undefined,
+                          background: hasSlots && !selected ? "rgba(14, 124, 123, 0.12)" : undefined,
+                          boxShadow: isToday ? "inset 0 0 0 2px var(--amber)" : undefined,
+                          opacity: noSlots && !selected ? 0.45 : undefined,
+                        }}
+                        onClick={() => { setDate(iso); setCalendarOpen(false); }}
+                      >
                         {day}
+                        <span aria-hidden="true" style={{ display: "block", height: 5, lineHeight: "5px", fontSize: 10, color: selected ? "#fff" : "var(--teal)" }}>
+                          {hasSlots ? "●" : " "}
+                        </span>
                       </button>
                     );
                   })}
                 </div>
-                <p className="muted" style={{ margin: "8px 0 0" }}>Lessons can be booked for the next 14 days.</p>
+                <p className="muted" style={{ margin: "8px 0 0" }}>
+                  Lessons can be booked for the next 14 days. Today is ringed in amber.
+                  {availableDates !== null
+                    ? " Days with a dot have times available for this lesson length and addresses; faded days have none."
+                    : " Choose pickup and drop-off addresses and days with times available will get a dot."}
+                </p>
               </div>
             </>
           )}
