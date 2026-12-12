@@ -83,6 +83,12 @@ export default function AddressInput({
         });
         element.style.width = "100%";
         if (placeholder) element.setAttribute("placeholder", placeholder);
+        // Keep the typed text in sync too, so an address Google
+        // doesn't suggest can still be entered by hand.
+        element.addEventListener("input", () => {
+          const typed = (element as unknown as { value?: string }).value;
+          if (typeof typed === "string") onChangeRef.current(typed);
+        });
         element.addEventListener("gmp-select", async (event: unknown) => {
           const prediction = (event as { placePrediction?: { toPlace: () => {
             fetchFields: (options: { fields: string[] }) => Promise<void>;
