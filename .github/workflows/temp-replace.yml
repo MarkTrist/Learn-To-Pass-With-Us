@@ -1,0 +1,34 @@
+name: Replace repo contents from zip
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  replace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Replace repo contents from zip
+        run: |
+          set -euo pipefail
+          ls -la
+          test -f learn-to-pass-with-us-code.zip
+          rm -rf /tmp/site
+          mkdir -p /tmp/site
+          unzip -q learn-to-pass-with-us-code.zip -d /tmp/site
+          ls -la /tmp/site
+          SRC=/tmp/site/learn-to-pass-with-us-code
+          test -f "$SRC/package.json"
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a "$SRC"/. .
+          rm -f learn-to-pass-with-us-code.zip
+          rm -f .github/workflows/temp-replace.yml
+          rmdir .github/workflows 2>/dev/null || true
+          rmdir .github 2>/dev/null || true
+          ls -la
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          git commit -m "Use my own car option with taxed/insured confirmation"
+          git push
