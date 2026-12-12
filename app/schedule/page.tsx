@@ -234,7 +234,7 @@ export default function SchedulePage() {
             unavailable; your note stays private.
           </p>
           <p>
-            <label>From <input type="date" value={blockFrom} onChange={(e) => setBlockFrom(e.target.value)} /></label>{" "}
+            <label>From <input type="date" value={blockFrom} onChange={(e) => { setBlockFrom(e.target.value); setBlockTo(e.target.value); }} /></label>{" "}
             {blockAllDay && (
               <><label>To <input type="date" value={blockTo} onChange={(e) => setBlockTo(e.target.value)} /></label>{" "}</>
             )}
