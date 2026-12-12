@@ -50,6 +50,7 @@ export default function TermsModal() {
         <ul>
           <li>You must hold a valid UK provisional driving licence.</li>
           <li>Lessons are currently free of charge — no payment is taken.</li>
+          <li>Your instructor is not yet insured as a driving instructor, so before a lesson in his car you must arrange your own temporary learner driver insurance covering you to drive it, and show proof of cover.</li>
           <li>Please give at least 48 hours&apos; notice to cancel or amend a lesson.</li>
         </ul>
         <p>

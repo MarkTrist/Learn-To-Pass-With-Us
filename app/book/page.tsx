@@ -66,6 +66,8 @@ export default function BookPage() {
   const [blockPriceGbp, setBlockPriceGbp] = useState<number | null>(null);
   const [hourlyRateGbp, setHourlyRateGbp] = useState<number | null>(null);
   const [blockBusy, setBlockBusy] = useState(false);
+  // Temporary learner insurance acknowledgement (while free).
+  const [insuranceAck, setInsuranceAck] = useState(false);
   const [blockMessage, setBlockMessage] = useState("");
   // How the uncovered remainder of a split lesson is paid.
   const [remainderPayment, setRemainderPayment] = useState<"stripe" | "cash">("stripe");
@@ -624,7 +626,23 @@ export default function BookPage() {
             </p>
           </>
         )}
-        <button type="submit" disabled={!ready || !time}>Book lesson</button>
+        {isFree && (
+          <div className="card" style={{ margin: "12px 0", padding: 12 }}>
+            <strong>Insurance — please read</strong>
+            <p className="muted" style={{ margin: "6px 0" }}>
+              {isInstructor
+                ? "You are not insured as a driving instructor yet, so the pupil must arrange their own temporary learner driver insurance covering them to drive your car for the whole lesson, and show you proof of cover before it starts. No valid cover, no lesson."
+                : "Your instructor is not yet insured as a driving instructor, so his insurance does not cover you to drive his car. Before the lesson you must arrange your own temporary learner driver insurance covering you to drive the tuition car for the whole lesson, and show your instructor proof of cover (for example, the certificate on your phone) before it starts. The cover is arranged by you directly with the insurer — lessons themselves are free. If you do not have valid cover, the lesson cannot go ahead. See clause 2.5 of the terms."}
+            </p>
+            {!isInstructor && (
+              <label style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+                <input type="checkbox" checked={insuranceAck} onChange={(e) => setInsuranceAck(e.target.checked)} style={{ marginTop: 3 }} />
+                <span>I understand I must have temporary learner driver insurance covering me to drive the instructor&apos;s car for this lesson, and show proof of cover before it starts.</span>
+              </label>
+            )}
+          </div>
+        )}
+        <button type="submit" disabled={!ready || !time || (isFree && !isInstructor && !insuranceAck)}>Book lesson</button>
         {message && <p>{message}</p>}
       </form>
 
