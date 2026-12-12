@@ -68,7 +68,45 @@ export default function AddressInput({
           };
         };
       };
-      const autocomplete = new w.google.maps.places.Autocomplete(inputRef.current, {
+      // Places API (New) — the only Places API new Google Cloud
+      // projects can enable — uses the PlaceAutocompleteElement
+      // web component instead of the legacy Autocomplete widget.
+      const places = w.google.maps.places as unknown as {
+        PlaceAutocompleteElement?: new (options: Record<string, unknown>) => HTMLElement & {
+          addEventListener: (event: string, handler: (e: unknown) => void) => void;
+        };
+        Autocomplete?: unknown;
+      };
+      if (places.PlaceAutocompleteElement && inputRef.current.parentElement) {
+        const element = new places.PlaceAutocompleteElement({
+          includedRegionCodes: ["gb"],
+        });
+        element.style.width = "100%";
+        if (placeholder) element.setAttribute("placeholder", placeholder);
+        element.addEventListener("gmp-select", async (event: unknown) => {
+          const prediction = (event as { placePrediction?: { toPlace: () => {
+            fetchFields: (options: { fields: string[] }) => Promise<void>;
+            formattedAddress?: string;
+            displayName?: string;
+          } } }).placePrediction;
+          if (!prediction) return;
+          const place = prediction.toPlace();
+          await place.fetchFields({ fields: ["formattedAddress", "displayName"] });
+          const address = place.formattedAddress || place.displayName;
+          if (address) onChangeRef.current(address);
+        });
+        inputRef.current.style.display = "none";
+        inputRef.current.required = false;
+        inputRef.current.parentElement.insertBefore(element, inputRef.current);
+        return;
+      }
+      const autocomplete = new (places.Autocomplete as new (
+        input: HTMLInputElement,
+        options: Record<string, unknown>,
+      ) => {
+        addListener: (event: string, handler: () => void) => void;
+        getPlace: () => { formatted_address?: string; name?: string };
+      })(inputRef.current, {
         componentRestrictions: { country: "gb" },
         fields: ["formatted_address", "name"],
         types: ["address"],
