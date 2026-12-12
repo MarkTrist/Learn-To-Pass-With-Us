@@ -68,6 +68,10 @@ export default function BookPage() {
   const [blockBusy, setBlockBusy] = useState(false);
   // Temporary learner insurance acknowledgement (while free).
   const [insuranceAck, setInsuranceAck] = useState(false);
+  // Pupil's own car instead of the tuition car, with its own
+  // taxed/insured/roadworthy confirmation.
+  const [ownCar, setOwnCar] = useState(false);
+  const [ownCarAck, setOwnCarAck] = useState(false);
   const [blockMessage, setBlockMessage] = useState("");
   // How the uncovered remainder of a split lesson is paid.
   const [remainderPayment, setRemainderPayment] = useState<"stripe" | "cash">("stripe");
@@ -353,7 +357,7 @@ export default function BookPage() {
       setMessage(isInstructor ? "Choose a pupil to book a lesson for." : "Please log in as a pupil to book a lesson.");
       return;
     }
-    const body = { date, startTime: time, durationMinutes: duration, pickup: pickup.trim(), dropoff: dropoff.trim(), pupilId: bookingPupilId, paymentMethod: effectivePayment, remainderPayment };
+    const body = { date, startTime: time, durationMinutes: duration, pickup: pickup.trim(), dropoff: dropoff.trim(), pupilId: bookingPupilId, paymentMethod: effectivePayment, remainderPayment, ownCar };
     const splitByCard = effectivePayment === "block" && remainderMinutes > 0 && remainderPayment === "stripe" && !isInstructor;
     if (!isFree && (effectivePayment === "stripe" || splitByCard)) {
       const res = await fetch("/api/stripe/checkout", {
@@ -504,6 +508,15 @@ export default function BookPage() {
             </button>
           ))}
         </div>
+        <label>Car</label>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button type="button" className={!ownCar ? "" : "secondary"} onClick={() => setOwnCar(false)} style={{ flex: "1 1 0" }}>
+            Instructor&apos;s car
+          </button>
+          <button type="button" className={ownCar ? "" : "secondary"} onClick={() => setOwnCar(true)} style={{ flex: "1 1 0" }}>
+            {isInstructor ? "Pupil's own car" : "Use my own car"}
+          </button>
+        </div>
         <label>Date</label>
         <div style={{ position: "relative" }}>
           <button type="button" className="secondary" onClick={openCalendar} style={{ width: "100%", textAlign: "left" }}>
@@ -626,7 +639,22 @@ export default function BookPage() {
             </p>
           </>
         )}
-        {isFree && (
+        {ownCar ? (
+          <div className="card" style={{ margin: "12px 0", padding: 12 }}>
+            <strong>Using {isInstructor ? "the pupil's" : "your"} own car — please confirm</strong>
+            <p className="muted" style={{ margin: "6px 0" }}>
+              {isInstructor
+                ? "The pupil confirms their car is taxed, has a valid MOT where required, is insured for them to drive as a learner with you supervising, is roadworthy, and will display L plates front and back. Check their insurance certificate before the lesson."
+                : "Your car must be taxed, have a valid MOT where required, be insured for you to drive as a learner with your instructor supervising, be roadworthy, and display L plates front and back. Your instructor will check your insurance certificate before the lesson — if the car is not insured for learner driving, the lesson cannot go ahead. See clause 3.3 of the terms."}
+            </p>
+            {!isInstructor && (
+              <label style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+                <input type="checkbox" checked={ownCarAck} onChange={(e) => setOwnCarAck(e.target.checked)} style={{ marginTop: 3 }} />
+                <span>I confirm my car is taxed, has a valid MOT where required, is insured for me to drive as a learner with my instructor supervising, is roadworthy, and will display L plates front and back.</span>
+              </label>
+            )}
+          </div>
+        ) : isFree && (
           <div className="card" style={{ margin: "12px 0", padding: 12 }}>
             <strong>Insurance — please read</strong>
             <p className="muted" style={{ margin: "6px 0" }}>
@@ -642,7 +670,7 @@ export default function BookPage() {
             )}
           </div>
         )}
-        <button type="submit" disabled={!ready || !time || (isFree && !isInstructor && !insuranceAck)}>Book lesson</button>
+        <button type="submit" disabled={!ready || !time || (!isInstructor && (ownCar ? !ownCarAck : isFree && !insuranceAck))}>Book lesson</button>
         {message && <p>{message}</p>}
       </form>
 

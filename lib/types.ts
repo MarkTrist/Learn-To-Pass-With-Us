@@ -109,6 +109,10 @@ export interface Lesson {
    * lesson (0 when none). May be less than the duration on a
    * split lesson; cancelling refunds exactly this many. */
   hoursDrawnMinutes?: number;
+  /** True when the lesson is in the pupil's own car (they confirm
+   * it is taxed, MOT'd, insured for learner driving and
+   * roadworthy when booking). */
+  ownCar?: boolean;
   notes?: string;
   /** Stripe Checkout session id, when the lesson was paid by card.
    * Used by the Stripe webhook to avoid creating the same lesson

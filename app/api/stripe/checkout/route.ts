@@ -105,6 +105,7 @@ export async function POST(req: Request) {
         paymentMethod: useHours ? "block" : "stripe",
         remainderPayment: "stripe",
         remainderGbp: String(priceGbp),
+        ownCar: body.ownCar ? "1" : "0",
       },
     });
     return NextResponse.json({ url: session.url, sessionId: session.id });

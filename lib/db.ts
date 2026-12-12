@@ -70,6 +70,7 @@ CREATE TABLE IF NOT EXISTS lessons (
   stripe_session_id TEXT UNIQUE,
   google_event_id TEXT,
   hours_drawn_minutes INTEGER NOT NULL DEFAULT 0,
+  own_car BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS lessons_date_idx ON lessons (date);
@@ -214,6 +215,7 @@ async function initSchema(): Promise<void> {
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ`;
   // Column added for split lessons (part banked hours, part paid).
   await sql`ALTER TABLE lessons ADD COLUMN IF NOT EXISTS hours_drawn_minutes INTEGER NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE lessons ADD COLUMN IF NOT EXISTS own_car BOOLEAN NOT NULL DEFAULT FALSE`;
   await seedDemoData();
 }
 

@@ -54,6 +54,8 @@ export interface BookingInput {
    * so the lesson records what was actually paid even if the
    * balance moved between checkout and webhook. */
   paidRemainderGbp?: number;
+  /** Lesson in the pupil's own car. */
+  ownCar?: boolean;
   pupilId?: string;
   /** Stripe Checkout session id, when the lesson was paid by card. */
   stripeSessionId?: string;
@@ -196,6 +198,7 @@ export async function createBookedLesson(
             : "paid",
       priceGbp,
       hoursDrawnMinutes: hoursDrawn,
+      ownCar: Boolean(input.ownCar),
       stripeSessionId: stripeSessionId || undefined,
       createdAt: new Date().toISOString(),
     };

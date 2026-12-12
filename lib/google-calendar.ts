@@ -213,7 +213,7 @@ async function lessonEventBody(lesson: Lesson): Promise<calendar_v3.Schema$Event
     `https://waze.com/ul?q=${encodeURIComponent(address)}&navigate=yes`;
   const dropoff = lesson.dropoff || lesson.pickup;
   return {
-    summary: `Driving lesson — ${lesson.pupilName}`,
+    summary: `Driving lesson — ${lesson.pupilName}${lesson.ownCar ? " (pupil's own car)" : ""}`,
     location: lesson.pickup,
     description:
       `Pupil: ${lesson.pupilName}\n` +
