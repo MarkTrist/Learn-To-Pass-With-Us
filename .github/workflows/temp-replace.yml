@@ -1,0 +1,26 @@
+name: Replace repo contents from zip
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  replace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Replace repo contents from zip
+        run: |
+          set -e
+          mkdir -p /tmp/site
+          unzip -q learn-to-pass-with-us-code.zip -d /tmp/site
+          SRC=/tmp/site/learn-to-pass-with-us-code
+          test -f "$SRC/package.json"
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a "$SRC"/. .
+          rm -f learn-to-pass-with-us-code.zip
+          rm -f .github/workflows/temp-replace.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Places API (New) address suggestions"
+          git push
