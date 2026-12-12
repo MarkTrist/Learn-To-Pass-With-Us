@@ -11,7 +11,7 @@ jobs:
         run: |
           set -e
           BASE=https://learn-to-pass-with-us.vercel.app
-          USER_ID=$(curl -sS $BASE/api/pricing | python3 -c 'import sys,json; d=json.load(sys.stdin); print(next(u["id"] for u in d["users"] if u["email"]=="test-pupil13@example.com"))')
+          USER_ID=$(curl -sS $BASE/api/pricing | python3 -c 'import sys,json; d=json.load(sys.stdin); print(next(u["id"] for u in d["pupils"] if u["email"]=="test-pupil13@example.com"))')
           echo "Deleting $USER_ID"
           curl -sS -c /tmp/cookies.txt -H 'Content-Type: application/json' -d '{"name":"Returning user","email":"test-pupil13@example.com","password":"TestPupil13!","role":"pupil","loginOnly":true}' $BASE/api/auth/signup; echo
           curl -sS -b /tmp/cookies.txt -H 'Content-Type: application/json' -X DELETE -d "{\"userId\":\"$USER_ID\"}" $BASE/api/account; echo
