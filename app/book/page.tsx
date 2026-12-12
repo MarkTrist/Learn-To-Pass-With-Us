@@ -9,6 +9,7 @@ import {
   SESSION_CHANGED_EVENT,
   type ClientSession,
 } from "../../lib/client-session";
+import AddressInput from "../../components/AddressInput";
 
 /** Select value meaning "the pupil types an address instead". */
 const OTHER_ADDRESS = "__other__";
@@ -475,7 +476,7 @@ export default function BookPage() {
           <option value={OTHER_ADDRESS}>Type a different address</option>
         </select>
         {pickupChoice === OTHER_ADDRESS && (
-          <input value={pickupOther} onChange={(e) => setPickupOther(e.target.value)} placeholder="Full pickup address" required />
+          <AddressInput value={pickupOther} onChange={setPickupOther} placeholder="Start typing the pickup address and pick it from the list" required />
         )}
         <label>Drop-off address (can be different, e.g. college)</label>
         <select value={dropoffChoice} onChange={(e) => setDropoffChoice(e.target.value)} required>
@@ -486,7 +487,7 @@ export default function BookPage() {
           <option value={OTHER_ADDRESS}>Type a different address</option>
         </select>
         {dropoffChoice === OTHER_ADDRESS && (
-          <input value={dropoffOther} onChange={(e) => setDropoffOther(e.target.value)} placeholder="Full drop-off address" required />
+          <AddressInput value={dropoffOther} onChange={setDropoffOther} placeholder="Start typing the drop-off address and pick it from the list" required />
         )}
         {isInstructor ? (
           <p className="muted">The pupil&apos;s home and saved addresses appear here once you pick a pupil.</p>

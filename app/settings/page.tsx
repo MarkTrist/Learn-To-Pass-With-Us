@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import AddressInput from "../../components/AddressInput";
 import type { InstructorStatus } from "../../lib/types";
 import {
   clearSession,
@@ -285,7 +286,7 @@ export default function SettingsPage() {
               <label>Full name</label>
               <input value={pupilName} onChange={(e) => setPupilName(e.target.value)} required />
               <label>Home address</label>
-              <input value={homeAddress} onChange={(e) => setHomeAddress(e.target.value)} required />
+              <AddressInput value={homeAddress} onChange={setHomeAddress} required />
               <label>Saved addresses</label>
               {savedAddresses.length === 0 && (
                 <p className="muted">No saved addresses yet — add one below and it will be offered as a pickup or drop-off when you book.</p>
@@ -298,7 +299,7 @@ export default function SettingsPage() {
               ))}
               <p>
                 <label>Label <input value={newLabel} onChange={(e) => setNewLabel(e.target.value)} placeholder="e.g. College" /></label>{" "}
-                <label>Address <input value={newAddress} onChange={(e) => setNewAddress(e.target.value)} placeholder="Full address" /></label>{" "}
+                <label>Address <AddressInput value={newAddress} onChange={setNewAddress} placeholder="Start typing and pick from the list" /></label>{" "}
                 <button type="button" className="secondary" onClick={addSavedAddress} disabled={!newAddress.trim()}>Add address</button>
               </p>
               <p className="muted">Press “Save details” to save any changes, including added or removed addresses.</p>

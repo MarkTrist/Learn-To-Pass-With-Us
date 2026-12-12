@@ -202,12 +202,28 @@ async function lessonEventBody(lesson: Lesson): Promise<calendar_v3.Schema$Event
           ? `Price: £${lesson.priceGbp} ${lesson.paymentStatus === "paid" ? "paid" : "cash due on the day"} — rest from their block hours`
           : `Price: ${payment} (hours drawn from their block)`
         : `Price: £${lesson.priceGbp} — ${payment}`;
+  // Navigation links for the instructor: Google Calendar
+  // linkifies URLs in the description, so each address gets a
+  // Google Maps and a Waze link that opens directions to exactly
+  // the address the pupil entered. The pickup is also the event
+  // location, which Calendar itself turns into a map link.
+  const mapsLink = (address: string) =>
+    `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
+  const wazeLink = (address: string) =>
+    `https://waze.com/ul?q=${encodeURIComponent(address)}&navigate=yes`;
+  const dropoff = lesson.dropoff || lesson.pickup;
   return {
     summary: `Driving lesson — ${lesson.pupilName}`,
+    location: lesson.pickup,
     description:
       `Pupil: ${lesson.pupilName}\n` +
       `Pickup: ${lesson.pickup}\n` +
-      `Drop-off: ${lesson.dropoff || lesson.pickup}\n` +
+      `Google Maps: ${mapsLink(lesson.pickup)}\n` +
+      `Waze: ${wazeLink(lesson.pickup)}\n` +
+      `Drop-off: ${dropoff}\n` +
+      (dropoff !== lesson.pickup
+        ? `Google Maps: ${mapsLink(dropoff)}\nWaze: ${wazeLink(dropoff)}\n`
+        : "") +
       priceLine +
       (lesson.notes ? `\nNotes: ${lesson.notes}` : ""),
     start: { dateTime: `${lesson.date}T${lesson.startTime}:00`, timeZone: LONDON_TZ },

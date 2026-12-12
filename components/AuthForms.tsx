@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { signIn } from "next-auth/react";
 import { writeSession } from "../lib/client-session";
+import AddressInput from "./AddressInput";
 
 type Role = "pupil" | "instructor";
 
@@ -77,12 +78,12 @@ export function SignupForm({ role }: { role: Role }) {
         {isPupil && (
           <>
             <label>Full home address</label>
-            <input value={homeAddress} onChange={(e) => setHomeAddress(e.target.value)} placeholder="House number, street, town, postcode" required />
+            <AddressInput value={homeAddress} onChange={setHomeAddress} placeholder="Start typing your address and pick it from the list" required />
             <p className="muted">Required — it is used for pickup / drop-off and to work out travel time between lessons.</p>
             <label>Alternative address — label (optional, e.g. College)</label>
             <input value={altLabel} onChange={(e) => setAltLabel(e.target.value)} placeholder="College / Work" />
             <label>Alternative address (optional)</label>
-            <input value={altAddress} onChange={(e) => setAltAddress(e.target.value)} placeholder="Full address, if you sometimes want pickup or drop-off somewhere else" />
+            <AddressInput value={altAddress} onChange={setAltAddress} placeholder="Full address, if you sometimes want pickup or drop-off somewhere else" />
           </>
         )}
         {!isPupil && (
