@@ -11,9 +11,8 @@ jobs:
       - name: Delete test pupil account
         run: |
           BASE=https://learn-to-pass-with-us.vercel.app
-          rm -f /tmp/c.txt
-          for ep in /api/auth/login /api/login; do echo "Trying $ep"; code=$(curl -s -o /tmp/out.txt -w "%{http_code}" -c /tmp/c.txt -H "Content-Type: application/json" -d '{"email":"test-pupil16@example.com","password":"TestPupil16!"}' "$BASE$ep"); echo "login $ep -> $code"; cat /tmp/out.txt; echo; if [ "$code" = "200" ]; then break; fi; done
-          code=$(curl -s -o /tmp/out.txt -w "%{http_code}" -b /tmp/c.txt -X DELETE "$BASE/api/account"); echo "DELETE /api/account -> $code"; cat /tmp/out.txt; echo
+          code=$(curl -s -o /tmp/out.txt -w "%{http_code}" -c /tmp/c.txt -H "Content-Type: application/json" -d '{"email":"test-pupil16@example.com","password":"TestPupil16!"}' "$BASE/api/auth/login"); echo "login -> $code"; cat /tmp/out.txt; echo
+          code=$(curl -s -o /tmp/out.txt -w "%{http_code}" -b /tmp/c.txt -X DELETE -H "Content-Type: application/json" -d '{"userId":"user-1797048732828"}' "$BASE/api/account?userId=user-1797048732828"); echo "DELETE /api/account -> $code"; cat /tmp/out.txt; echo
           if [ "$code" != "200" ]; then exit 1; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
