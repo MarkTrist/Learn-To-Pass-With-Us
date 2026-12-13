@@ -91,6 +91,18 @@ export default function LicencePage() {
     setMessage("Theory and test details saved.");
   }
 
+  async function clearTestDate() {
+    const res = await fetch("/api/pupil", {
+      method: "PATCH", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pupilId: pupil?.id, drivingTestDateTime: null }),
+    });
+    const data = await res.json();
+    if (!res.ok) { setMessage(data.error || "Could not clear the test date."); return; }
+    setPupil(data.pupil);
+    setTestDateTime("");
+    setMessage("Test date cleared.");
+  }
+
   useEffect(() => {
     if (!pupil?.drivingTestDateTime || !pupil.id) { setTestSlot(null); return; }
     fetch(`/api/test-slot?pupilId=${encodeURIComponent(pupil.id)}`)
@@ -181,7 +193,10 @@ export default function LicencePage() {
             </p>
             {!passDate && <p className="muted">Add your theory pass date first — you can only add a practical test date once you have passed your theory.</p>}
             {pupil?.drivingTestDateTime && <p>Booked test: <strong>{formatTestDateTime(pupil.drivingTestDateTime)}</strong></p>}
-            <button type="button" onClick={saveTheory}>Save theory and test details</button>
+            <button type="button" onClick={saveTheory}>Save theory and test details</button>{" "}
+            {pupil?.drivingTestDateTime && (
+              <button type="button" className="secondary" onClick={clearTestDate}>Clear test date</button>
+            )}
           </>
         )}
       </div>

@@ -100,9 +100,9 @@ export async function PATCH(req: Request) {
     if (theoryPassDate && theoryPassDate > today) {
       return NextResponse.json({ error: "Theory pass date cannot be in the future." }, { status: 400 });
     }
-    patch.theoryPassDate = theoryPassDate || undefined;
+    patch.theoryPassDate = theoryPassDate || null;
     // Clearing the theory pass also clears the practical test date.
-    if (!theoryPassDate) patch.drivingTestDateTime = undefined;
+    if (!theoryPassDate) patch.drivingTestDateTime = null;
   }
 
   const effectivePassDate = patch.theoryPassDate !== undefined ? patch.theoryPassDate : pupil.theoryPassDate;
@@ -118,7 +118,7 @@ export async function PATCH(req: Request) {
         return NextResponse.json({ error: "Your practical test cannot be before your theory pass date." }, { status: 400 });
       }
     }
-    patch.drivingTestDateTime = drivingTestDateTime || undefined;
+    patch.drivingTestDateTime = drivingTestDateTime || null;
   }
 
   const now = new Date().toISOString();

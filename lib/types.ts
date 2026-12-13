@@ -33,11 +33,11 @@ export interface User {
   /** Pupils only: date they passed their theory test (YYYY-MM-DD).
    * The theory pass expires 2 years after this date — see
    * lib/theory.ts (theoryExpiryDate). */
-  theoryPassDate?: string;
+  theoryPassDate?: string | null;
   /** Pupils only: booked practical driving test, "YYYY-MM-DDTHH:MM"
    * (minute precision — test times can be e.g. 08:47). Only settable
    * once a theory pass date is entered. */
-  drivingTestDateTime?: string;
+  drivingTestDateTime?: string | null;
   /** Instructor-only: Mark has physically checked the pupil's
    * licence details in person. */
   licenceCheckedAt?: string | null;
