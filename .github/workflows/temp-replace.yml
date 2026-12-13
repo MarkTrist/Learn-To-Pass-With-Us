@@ -1,0 +1,31 @@
+name: Replace repo contents from zip
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  replace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Replace contents from zip
+        run: |
+          set -e
+          rm -rf /tmp/unzipped
+          mkdir -p /tmp/unzipped
+          unzip -q learn-to-pass-with-us-code.zip -d /tmp/unzipped
+          SRC="$(dirname "$(find /tmp/unzipped -name package.json -not -path '*/node_modules/*' | head -n 1)")"
+          echo "Source dir: $SRC"
+          test -f "$SRC/package.json"
+          find . -mindepth 1 -maxdepth 1 ! -name '.git' -exec rm -rf {} +
+          cp -a "$SRC"/. .
+          rm -f learn-to-pass-with-us-code.zip
+          rm -f .github/workflows/temp-replace.yml
+          ls -la
+          test -f package.json
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "EmailJS emails, password reset, test slot booking, Google G"
+          git push
