@@ -12,6 +12,10 @@ export default function Home() {
         <InstructorStatus />
         {/* public/car.jpg is a likeness of Mark's black 2007 VW Golf GTI.
             Replace it with a real photo of the tuition car before going live. */}
+        <p>
+          <Link href="/pupil/signup"><button type="button" className="btn-primary">Sign up as a pupil</button></Link>{" "}
+          <Link href="/instructor/login"><button type="button" className="secondary">Instructor log in</button></Link>
+        </p>
       <section className="grid">
         <div className="card"><h2><Link href="/book">Book online</Link></h2><p>See real availability and pick a time that suits you.</p><p><Link href="/book">Book a lesson →</Link></p></div>
         <div className="card"><h2><Link href="/progress">Track your progress</Link></h2><p>Your instructor updates your progress after every lesson, so you can see what&apos;s next.</p><p><Link href="/progress">See your progress →</Link></p></div>
@@ -19,10 +23,6 @@ export default function Home() {
       </section>
         <Image src="/car.jpg" alt="Black 2007 VW Golf GTI — Learn To Pass With Us tuition car (likeness, to be replaced with a real photo)" width={1792} height={1344} priority />
         <p className="muted">Tuition car: black 2007 VW Golf GTI. Photo shown is a likeness — a real photo will replace it.</p>
-        <p>
-          <Link href="/pupil/signup"><button type="button" className="secondary">Sign up as a pupil</button></Link>{" "}
-          <Link href="/instructor/login"><button type="button" className="secondary">Instructor log in</button></Link>
-        </p>
       </section>
       <PricesSection />
       <section className="card">
