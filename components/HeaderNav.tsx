@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
   readSession,
   SESSION_CHANGED_EVENT,
@@ -20,6 +21,18 @@ import {
  */
 export default function HeaderNav() {
   const [session, setSession] = useState<ClientSession | null>(null);
+  const pathname = usePathname();
+
+  const item = (href: string, label: string) => (
+    <Link
+      key={href}
+      href={href}
+      className={`nav-btn${href === "/book" ? " nav-btn-primary" : ""}${pathname === href || pathname.startsWith(`${href}/`) ? " nav-btn-active" : ""}`}
+      aria-current={pathname === href ? "page" : undefined}
+    >
+      {label}
+    </Link>
+  );
 
   useEffect(() => {
     setSession(readSession());
@@ -31,11 +44,11 @@ export default function HeaderNav() {
   if (session?.role === "instructor") {
     return (
       <>
-        <Link href="/book">Book a lesson</Link>
-        <Link href="/schedule">Schedule</Link>
-        <Link href="/pupils">Pupils</Link>
-        <Link href="/messages">Messages</Link>
-        <Link href="/dashboard">Dashboard</Link>
+        {item("/book", "Book a lesson")}
+        {item("/schedule", "Schedule")}
+        {item("/pupils", "Pupils")}
+        {item("/messages", "Messages")}
+        {item("/dashboard", "Dashboard")}
       </>
     );
   }
@@ -43,25 +56,25 @@ export default function HeaderNav() {
   if (session?.role === "pupil") {
     return (
       <>
-        <Link href="/book">Book a lesson</Link>
-        <Link href="/schedule">Schedule</Link>
-        <Link href="/progress">Progress</Link>
-        <Link href="/hours">My hours</Link>
-        <Link href="/messages">Messages</Link>
-        <Link href="/licence">Licence</Link>
-        <Link href="/dashboard">Dashboard</Link>
+        {item("/book", "Book a lesson")}
+        {item("/schedule", "Schedule")}
+        {item("/progress", "Progress")}
+        {item("/hours", "My hours")}
+        {item("/messages", "Messages")}
+        {item("/licence", "Licence")}
+        {item("/dashboard", "Dashboard")}
       </>
     );
   }
 
   return (
     <>
-      <Link href="/book">Book a lesson</Link>
-      <Link href="/schedule">Schedule</Link>
-      <Link href="/progress">Progress</Link>
-      <Link href="/messages">Messages</Link>
-      <Link href="/licence">Licence</Link>
-      <Link href="/dashboard">Dashboard</Link>
+      {item("/book", "Book a lesson")}
+      {item("/schedule", "Schedule")}
+      {item("/progress", "Progress")}
+      {item("/messages", "Messages")}
+      {item("/licence", "Licence")}
+      {item("/dashboard", "Dashboard")}
     </>
   );
 }
