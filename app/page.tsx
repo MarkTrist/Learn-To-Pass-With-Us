@@ -12,18 +12,17 @@ export default function Home() {
         <InstructorStatus />
         {/* public/car.jpg is a likeness of Mark's black 2007 VW Golf GTI.
             Replace it with a real photo of the tuition car before going live. */}
+      <section className="grid">
+        <div className="card"><h2><Link href="/book">Book online</Link></h2><p>See real availability and pick a time that suits you.</p><p><Link href="/book">Book a lesson →</Link></p></div>
+        <div className="card"><h2><Link href="/progress">Track your progress</Link></h2><p>Your instructor updates your progress after every lesson, so you can see what&apos;s next.</p><p><Link href="/progress">See your progress →</Link></p></div>
+        <div className="card"><h2><Link href="/messages">Message your instructor</Link></h2><p>Ask questions and confirm pickups in one place.</p><p><Link href="/messages">Send a message →</Link></p></div>
+      </section>
         <Image src="/car.jpg" alt="Black 2007 VW Golf GTI — Learn To Pass With Us tuition car (likeness, to be replaced with a real photo)" width={1792} height={1344} priority />
         <p className="muted">Tuition car: black 2007 VW Golf GTI. Photo shown is a likeness — a real photo will replace it.</p>
         <p>
-          <Link href="/book"><button type="button">Book a lesson</button></Link>{" "}
           <Link href="/pupil/signup"><button type="button" className="secondary">Sign up as a pupil</button></Link>{" "}
           <Link href="/instructor/login"><button type="button" className="secondary">Instructor log in</button></Link>
         </p>
-      </section>
-      <section className="grid">
-        <div className="card"><h2>Book online</h2><p>See real availability, pick a time, and pay by card or cash on the day.</p></div>
-        <div className="card"><h2>Track your progress</h2><p>Your instructor updates your progress after every lesson, so you can see what&apos;s next.</p></div>
-        <div className="card"><h2>Message your instructor</h2><p>Ask questions and confirm pickups in one place.</p></div>
       </section>
       <PricesSection />
       <section className="card">

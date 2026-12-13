@@ -14,7 +14,7 @@ button.danger { background: var(--danger); }
 label { display: block; font-weight: 600; margin: 12px 0 4px; }
 input, select, textarea { width: 100%; }
 .muted { color: var(--muted); }
-.hero img { width: 100%; height: auto; border-radius: 12px; display: block; }
+.hero img { width: 100%; max-width: 640px; height: auto; border-radius: 12px; display: block; margin: 16px auto 0; }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
 .slot { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin: 6px 0; display: flex; justify-content: space-between; gap: 8px; align-items: center; }
 .slot.unavailable { opacity: 0.55; }
