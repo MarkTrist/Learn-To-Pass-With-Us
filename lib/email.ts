@@ -44,6 +44,11 @@ async function sendEmailJs(templateId: string, params: Record<string, string>): 
         service_id: serviceId,
         template_id: templateId,
         user_id: publicKey,
+        // Server-side sends need the private key as accessToken
+        // (EmailJS Account → Security → API access: Hybrid).
+        ...(process.env.EMAILJS_PRIVATE_KEY
+          ? { accessToken: process.env.EMAILJS_PRIVATE_KEY }
+          : {}),
         template_params: params,
       }),
     });

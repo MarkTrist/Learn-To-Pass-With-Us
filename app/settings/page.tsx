@@ -255,11 +255,12 @@ export default function SettingsPage() {
           {status !== null && (
             <>
               <h2>Lesson prices</h2>
-              {status === "free" ? (
-                <p className="muted">Lesson prices can be set here once you&apos;re a trainee or qualified — lessons are free until then.</p>
-              ) : (
+              {(
                 <form onSubmit={savePrices}>
-                  <p className="muted">What pupils pay per lesson. Individual pupils can still have their own price set on their profile.</p>
+                  <p className="muted">
+                    What pupils pay per lesson. Individual pupils can still have their own price set on their profile.
+                    {status === "free" ? " Lessons are free while you train — these prices apply once you switch to trainee or ADI, so you can set them up now without changing your status." : ""}
+                  </p>
                   <label>1 hour (£)</label>
                   <input type="number" min={0} max={500} step={1} inputMode="numeric" value={priceInputs[60]} onChange={(e) => setPriceInputs({ ...priceInputs, 60: e.target.value })} />
                   <label>1.5 hours (£)</label>
