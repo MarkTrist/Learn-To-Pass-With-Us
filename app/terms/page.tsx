@@ -38,7 +38,7 @@ export default function TermsPage() {
 
       <h2>6. Driving tests</h2>
       <p>6.1 You book your own theory test and practical driving test with the DVSA. Your instructor will advise you when you are ready for your practical test; the final decision to take the test is yours.</p>
-      <p>6.2 Use of the tuition car for your practical test is included at the normal lesson rate.</p>
+      <p>6.2 Use of the tuition car for your practical test is charged as 2.5 hours at the normal lesson rate. Three hours are blocked in the diary from one hour before your test time, covering a warm-up lesson, travel to the test centre, the test itself and the journey back.</p>
       <p>6.3 If your instructor considers that you are not ready for your test, or that the tuition car is not suitable on the day, they may decline to present you or to provide the car for the test. In that case any test-day fee already paid for the car will be refunded.</p>
       <p>6.4 If you cancel your practical test, the DVSA&apos;s own rules apply to any refund of the test fee (at least 3 clear working days&apos; notice is required).</p>
 
@@ -62,7 +62,7 @@ export default function TermsPage() {
       <p>11.2 Nothing in these terms affects your statutory rights.</p>
       <p>11.3 These terms are governed by the laws of England and Wales.</p>
 
-      <p className="muted">Last updated: 12 December 2026</p>
+      <p className="muted">Last updated: 13 December 2026</p>
     </div>
   );
 }

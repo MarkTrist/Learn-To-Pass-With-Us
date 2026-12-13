@@ -5,6 +5,7 @@ import { getPriceGbp, getRemainderPriceGbp } from "../../../lib/pricing";
 import { createBookedLesson, syncLessonToCalendar } from "../../../lib/bookings";
 import { deleteBookedLessonEvent, isBookedLessonsConfigured, updateBookedLessonEvent } from "../../../lib/google-calendar";
 import type { Lesson } from "../../../lib/types";
+import { sendLessonEmails } from "../../../lib/email";
 
 /** Lessons the dashboard and schedule show: booked and completed.
  * Cancelled lessons are hidden everywhere (they are still in the
@@ -103,7 +104,7 @@ export async function PATCH(req: Request) {
       return NextResponse.json({ error: "A cancelled lesson cannot be marked as paid." }, { status: 409 });
     }
   }
-  if (status !== "cancelled" && (date || startTime || durationMinutes || pickup || dropoff)) {
+  if (status !== "cancelled" && !existing.isTest && (date || startTime || durationMinutes || pickup || dropoff)) {
     const newDate = date || existing.date;
     const newStart = startTime || existing.startTime;
     const newDuration = durationMinutes || existing.durationMinutes;
@@ -197,6 +198,13 @@ export async function PATCH(req: Request) {
         err instanceof Error ? err.message : err,
       );
     }
+  }
+
+  // Cancellation / amendment emails, best-effort.
+  if (status === "cancelled" && existing.status !== "cancelled") {
+    await sendLessonEmails("cancelled", updated).catch(() => undefined);
+  } else if (date || startTime || durationMinutes || pickup || dropoff) {
+    await sendLessonEmails("amended", updated).catch(() => undefined);
   }
 
   const lessons = await getLessons();

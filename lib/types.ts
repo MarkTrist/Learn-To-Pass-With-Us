@@ -113,6 +113,11 @@ export interface Lesson {
    * it is taxed, MOT'd, insured for learner driving and
    * roadworthy when booking). */
   ownCar?: boolean;
+  /** True for a practical-test booking: 3 hours blocked in the
+   * diary from 1 hour before the test, charged as 2.5 hours. */
+  isTest?: boolean;
+  /** When the day-before reminder email was sent, if it has been. */
+  reminderSentAt?: string | null;
   notes?: string;
   /** Stripe Checkout session id, when the lesson was paid by card.
    * Used by the Stripe webhook to avoid creating the same lesson

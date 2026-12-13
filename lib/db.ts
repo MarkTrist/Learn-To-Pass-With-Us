@@ -145,6 +145,14 @@ CREATE TABLE IF NOT EXISTS blocked_times (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS blocked_times_dates_idx ON blocked_times (date_from, date_to);
+
+CREATE TABLE IF NOT EXISTS password_resets (
+  token_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  used_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 `;
 
 /**
@@ -216,6 +224,9 @@ async function initSchema(): Promise<void> {
   // Column added for split lessons (part banked hours, part paid).
   await sql`ALTER TABLE lessons ADD COLUMN IF NOT EXISTS hours_drawn_minutes INTEGER NOT NULL DEFAULT 0`;
   await sql`ALTER TABLE lessons ADD COLUMN IF NOT EXISTS own_car BOOLEAN NOT NULL DEFAULT FALSE`;
+  // Columns added for test bookings and reminder emails (Dec 2026).
+  await sql`ALTER TABLE lessons ADD COLUMN IF NOT EXISTS is_test BOOLEAN NOT NULL DEFAULT FALSE`;
+  await sql`ALTER TABLE lessons ADD COLUMN IF NOT EXISTS reminder_sent_at TIMESTAMPTZ`;
   await seedDemoData();
 }
 

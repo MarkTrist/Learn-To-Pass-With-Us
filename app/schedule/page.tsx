@@ -196,7 +196,7 @@ export default function SchedulePage() {
       {!loading && !loadError && upcoming.length === 0 && <p>No lessons booked yet.</p>}
       {!loading && !loadError && upcoming.map((lesson) => (
         <div key={lesson.id} className="card">
-          <h2>{formatDateShort(lesson.date)} at {lesson.startTime} — {lesson.durationMinutes} minutes</h2>
+          <h2>{formatDateShort(lesson.date)} at {lesson.startTime} — {lesson.isTest ? "Driving test — 3 hours blocked" : `${lesson.durationMinutes} minutes`}</h2>
           <p>Pupil: {lesson.pupilName} · Pickup: {lesson.pickup}</p>
           <p>{lesson.ownCar ? "Pupil's own car · " : ""}Payment: {lesson.paymentMethod === "free" ? "Free — no payment" : lesson.paymentMethod === "block" ? (lesson.priceGbp > 0 ? `Part block hours · £${lesson.priceGbp} ${lesson.paymentStatus === "paid" ? "paid" : "cash due on the day"}` : "Booked against a block of lessons") : `${lesson.paymentMethod === "cash" ? "Cash due on the day" : "Paid by card"} · £${lesson.priceGbp}`}</p>
           {lesson.notes && <p className="muted">{lesson.notes}</p>}

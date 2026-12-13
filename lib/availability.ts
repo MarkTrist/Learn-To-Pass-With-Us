@@ -146,6 +146,9 @@ export interface AvailabilityOptions {
   lessons?: Lesson[];
   /** Explicit blocked-time list instead of reading from the database. */
   blocks?: BlockedTime[];
+  /** Practical-test bookings start 1hr before the test, which can
+   * be before 07:00 — the teaching-hours window does not apply. */
+  allowOutsideTeachingHours?: boolean;
 }
 
 /** Blocked-out time on a given date, in that date's minutes. */
@@ -195,7 +198,7 @@ export function checkSlot(
   // 18:00 (it may finish after 18:00). Enforced here as well as in
   // the slot list, so a booking request outside teaching hours is
   // refused even if it never went through the booking screen.
-  if (start < TEACHING_START_MINUTES || start > TEACHING_LAST_START_MINUTES) {
+  if (!opts.allowOutsideTeachingHours && (start < TEACHING_START_MINUTES || start > TEACHING_LAST_START_MINUTES)) {
     return { available: false, reason: "Outside teaching hours (first lesson 7am, last lesson starts 6pm)" };
   }
 

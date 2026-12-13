@@ -39,6 +39,8 @@ export default function LicencePage() {
   const [passDate, setPassDate] = useState("");
   const [testDateTime, setTestDateTime] = useState("");
   const [session, setSession] = useState<ClientSession | null>(null);
+  const [testSlot, setTestSlot] = useState<{ window: { date: string; startTime: string; endTime: string }; available: boolean; alreadyBooked: boolean; reason?: string } | null>(null);
+  const [ownCarTest, setOwnCarTest] = useState(false);
 
   // The signed-in user comes from the client session (localStorage).
   // It can change without a reload — e.g. SessionSync replacing a
@@ -87,6 +89,25 @@ export default function LicencePage() {
     if (!res.ok) { setMessage(data.error || "Could not save."); return; }
     setPupil(data.pupil);
     setMessage("Theory and test details saved.");
+  }
+
+  useEffect(() => {
+    if (!pupil?.drivingTestDateTime || !pupil.id) { setTestSlot(null); return; }
+    fetch(`/api/test-slot?pupilId=${encodeURIComponent(pupil.id)}`)
+      .then((r) => r.json())
+      .then((d) => setTestSlot(d.window ? d : null))
+      .catch(() => setTestSlot(null));
+  }, [pupil?.id, pupil?.drivingTestDateTime]);
+
+  async function bookTestSlot() {
+    const res = await fetch("/api/test-slot", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pupilId: pupil?.id, ownCar: ownCarTest }),
+    });
+    const data = await res.json();
+    if (!res.ok) { setMessage(data.error || "Could not book your test slot."); return; }
+    setMessage("Test slot booked — see it on your schedule. A confirmation email is on its way.");
+    setTestSlot((t) => (t ? { ...t, alreadyBooked: true, available: false } : t));
   }
 
   async function saveCheck(field: "licenceChecked" | "visionChecked", checked: boolean) {
@@ -164,6 +185,37 @@ export default function LicencePage() {
           </>
         )}
       </div>
+
+      {pupil?.drivingTestDateTime && (
+        <div className="card">
+          <h2>Book your test slot</h2>
+          <p>
+            Your instructor blocks <strong>3 hours</strong> from 1 hour before your test
+            (warm-up lesson, drive there, test, drive back), charged as <strong>2.5 hours</strong>.
+          </p>
+          {testSlot ? (
+            testSlot.alreadyBooked ? (
+              <p>Your test slot is booked: <strong>{testSlot.window.date} {testSlot.window.startTime}–{testSlot.window.endTime}</strong>. See it on your schedule.</p>
+            ) : testSlot.available ? (
+              <>
+                <p>That time is free in your instructor&apos;s diary: <strong>{testSlot.window.date} {testSlot.window.startTime}–{testSlot.window.endTime}</strong>.</p>
+                <label style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: "normal" }}>
+                  <input type="checkbox" checked={ownCarTest} onChange={(e) => setOwnCarTest(e.target.checked)} style={{ width: "auto" }} />
+                  Use my own car for the test
+                </label>
+                <p><button type="button" onClick={bookTestSlot}>Book my test slot</button></p>
+              </>
+            ) : (
+              <p style={{ color: "#b00020" }}>
+                That test time clashes with your instructor&apos;s diary{testSlot.reason ? ` (${testSlot.reason})` : ""}.
+                Please message your instructor as soon as possible — you may need to move your test.
+              </p>
+            )
+          ) : (
+            <p className="muted">Checking your instructor&apos;s diary…</p>
+          )}
+        </div>
+      )}
 
       <div className="card">
         <h2>Instructor checks</h2>

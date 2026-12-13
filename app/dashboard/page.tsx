@@ -106,7 +106,7 @@ export default function DashboardPage() {
       {lessons.length === 0 && <p className="card">No lessons yet — <Link href="/book">book your first lesson</Link>.</p>}
       {lessons.map((lesson) => (
         <div key={lesson.id} className="card">
-          <h2>{formatDateShort(lesson.date)} at {lesson.startTime} — {lesson.durationMinutes} min — {lesson.status === "completed" ? "Done" : lesson.status}</h2>
+          <h2>{formatDateShort(lesson.date)} at {lesson.startTime} — {lesson.isTest ? "Driving test (3 hrs blocked)" : `${lesson.durationMinutes} min`} — {lesson.status === "completed" ? "Done" : lesson.status}</h2>
           <p>Pupil: {lesson.pupilName}{lesson.ownCar ? " · Pupil's own car" : ""} · Pickup: {lesson.pickup}{lesson.dropoff ? ` · Drop-off: ${lesson.dropoff}` : ""} · {lesson.paymentMethod === "free" ? "Free — no payment" : lesson.paymentMethod === "block" ? (lesson.priceGbp > 0 ? `Part block hours · £${lesson.priceGbp} ${lesson.paymentStatus === "paid" ? "paid" : "cash due"}` : "From block hours") : `£${lesson.priceGbp} · ${lesson.paymentMethod === "cash" ? (lesson.paymentStatus === "paid" ? "Cash received" : "Cash due") : "Paid by card"}`}</p>
           <AddToCalendar lesson={lesson} />
           {lesson.status === "completed" ? (

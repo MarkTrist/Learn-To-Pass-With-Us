@@ -15,6 +15,7 @@ import { createBookedLessonEvent, isBookedLessonsConfigured } from "./google-cal
 import { getInstructorStatus } from "./data";
 import { getPriceGbp, getRemainderPriceGbp } from "./pricing";
 import type { Lesson } from "./types";
+import { sendLessonEmails } from "./email";
 
 /**
  * Shared lesson-creation logic — used by POST /api/bookings (cash
@@ -56,6 +57,10 @@ export interface BookingInput {
   paidRemainderGbp?: number;
   /** Lesson in the pupil's own car. */
   ownCar?: boolean;
+  /** Practical-test booking: 3 hours blocked from 1 hour before
+   * the test, charged as 2.5 hours (Mark, 2026-12-13). Date and
+   * startTime are the start of the 3-hour block. */
+  isTest?: boolean;
   pupilId?: string;
   /** Stripe Checkout session id, when the lesson was paid by card. */
   stripeSessionId?: string;
@@ -68,7 +73,10 @@ export async function createBookedLesson(
   if (!date || !startTime || !pickup || !dropoff) {
     return { error: "Date, start time, pickup address and drop-off address are all required.", status: 400 };
   }
-  const duration = [60, 90, 120].includes(Number(input.durationMinutes)) ? Number(input.durationMinutes) : 60;
+  const isTest = Boolean(input.isTest);
+  const duration = isTest ? 180 : [60, 90, 120].includes(Number(input.durationMinutes)) ? Number(input.durationMinutes) : 60;
+  // Charged minutes: a test blocks 3 hours but is charged as 2.5.
+  const chargeMinutes = isTest ? 150 : duration;
   // Bookings belong to a real pupil — the book page sends the
   // signed-in pupil's id. There is no anonymous fallback: every
   // booking used to be created for the demo pupil ("pupil-1").
@@ -117,7 +125,7 @@ export async function createBookedLesson(
   // draw is worked out inside the transaction below, under the
   // per-pupil lock, from the balance at that moment.
   const payFromBlock = paymentMethod === "block";
-  const fullPriceGbp = payFromBlock ? 0 : await getPriceGbp(pupil, duration);
+  const fullPriceGbp = payFromBlock ? 0 : isTest ? await getRemainderPriceGbp(pupil, chargeMinutes) : await getPriceGbp(pupil, duration);
 
   // Work shifts for the day are read BEFORE the transaction, so the
   // advisory lock below is not held during a Google Calendar call.
@@ -142,9 +150,9 @@ export async function createBookedLesson(
           status: 409,
         };
       }
-      hoursDrawn = Math.min(balance, duration);
+      hoursDrawn = Math.min(balance, chargeMinutes);
     }
-    const remainderMinutes = payFromBlock ? duration - hoursDrawn : 0;
+    const remainderMinutes = payFromBlock ? chargeMinutes - hoursDrawn : 0;
     const priceGbp = payFromBlock
       ? input.paidRemainderGbp !== undefined
         ? input.paidRemainderGbp
@@ -163,6 +171,7 @@ export async function createBookedLesson(
       pickup,
       dropoff,
       pupilId: pupil,
+      allowOutsideTeachingHours: isTest,
     }, dayBlocks);
     if (!check.available) {
       return {
@@ -199,6 +208,7 @@ export async function createBookedLesson(
       priceGbp,
       hoursDrawnMinutes: hoursDrawn,
       ownCar: Boolean(input.ownCar),
+      isTest,
       stripeSessionId: stripeSessionId || undefined,
       createdAt: new Date().toISOString(),
     };
@@ -237,7 +247,10 @@ export async function createBookedLesson(
   // is logged, never a failed booking). The Stripe webhook uses
   // this same function, so paid lessons get calendar events too.
   const synced = await syncLessonToCalendar(result.lesson);
-  return { lesson: synced ?? result.lesson };
+  const lesson = synced ?? result.lesson;
+  // Confirmation emails (pupil + instructor), best-effort.
+  await sendLessonEmails("booked", lesson).catch(() => undefined);
+  return { lesson };
 }
 
 /**
