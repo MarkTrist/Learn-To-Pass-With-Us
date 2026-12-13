@@ -41,6 +41,7 @@ export default function LicencePage() {
   const [session, setSession] = useState<ClientSession | null>(null);
   const [testSlot, setTestSlot] = useState<{ window: { date: string; startTime: string; endTime: string }; available: boolean; alreadyBooked: boolean; reason?: string } | null>(null);
   const [ownCarTest, setOwnCarTest] = useState(false);
+  const [editingTest, setEditingTest] = useState(false);
 
   // The signed-in user comes from the client session (localStorage).
   // It can change without a reload — e.g. SessionSync replacing a
@@ -88,7 +89,11 @@ export default function LicencePage() {
     const data = await res.json();
     if (!res.ok) { setMessage(data.error || "Could not save."); return; }
     setPupil(data.pupil);
-    setMessage("Theory and test details saved.");
+    setEditingTest(false);
+    setMessage(
+      data.testBooking === "moved" ? "Test date amended — your booked test slot has moved to the new date."
+      : data.testBooking === "cancelled" ? "Test date cleared — your booked test slot has been cancelled and any hours refunded."
+      : "Theory and test details saved.");
   }
 
   async function clearTestDate() {
@@ -100,7 +105,10 @@ export default function LicencePage() {
     if (!res.ok) { setMessage(data.error || "Could not clear the test date."); return; }
     setPupil(data.pupil);
     setTestDateTime("");
-    setMessage("Test date cleared.");
+    setEditingTest(false);
+    setMessage(data.testBooking === "cancelled"
+      ? "Test date cleared — your booked test slot has been cancelled and any hours refunded."
+      : "Test date cleared.");
   }
 
   useEffect(() => {
@@ -185,7 +193,7 @@ export default function LicencePage() {
               <label>Practical test date and time:{" "}
                 <input
                   type="datetime-local" step={60} value={testDateTime}
-                  disabled={!passDate}
+                  disabled={!passDate || (Boolean(pupil?.drivingTestDateTime) && !editingTest)}
                   title={passDate ? "Pick the date and time — to the minute, e.g. 08:47" : "Add your theory pass date first"}
                   onChange={(e) => setTestDateTime(e.target.value)}
                 />
@@ -194,6 +202,9 @@ export default function LicencePage() {
             {!passDate && <p className="muted">Add your theory pass date first — you can only add a practical test date once you have passed your theory.</p>}
             {pupil?.drivingTestDateTime && <p>Booked test: <strong>{formatTestDateTime(pupil.drivingTestDateTime)}</strong></p>}
             <button type="button" onClick={saveTheory}>Save theory and test details</button>{" "}
+            {pupil?.drivingTestDateTime && !editingTest && (
+              <button type="button" className="secondary" onClick={() => { setEditingTest(true); setMessage("Change the test date and time above, then Save — a booked test slot will move with it."); }}>Amend test date</button>
+            )}{" "}
             {pupil?.drivingTestDateTime && (
               <button type="button" className="secondary" onClick={clearTestDate}>Clear test date</button>
             )}

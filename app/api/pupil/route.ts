@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
-import { getUsers, updateUser } from "../../../lib/data";
+import { addHourCredit, getLessons, getBlockedTimes, getUsers, updateLesson, updateUser } from "../../../lib/data";
+import { blocksForDate, checkSlot, getWorkShifts, shiftsForDate, toMinutes } from "../../../lib/availability";
+import { deleteBookedLessonEvent, isBookedLessonsConfigured, updateBookedLessonEvent } from "../../../lib/google-calendar";
+import { syncLessonToCalendar } from "../../../lib/bookings";
+import { sendLessonEmails } from "../../../lib/email";
 import type { User } from "../../../lib/types";
 import { theoryExpiryDate, theoryExpired, daysUntilTheoryExpiry } from "../../../lib/theory";
 
@@ -29,6 +33,15 @@ import { theoryExpiryDate, theoryExpired, daysUntilTheoryExpiry } from "../../..
  *   instructor for that pupil — never trust a role from the body.
  *   Setting a check records when and by whom; unticking clears it.
  */
+
+/** 3-hour test window starting 1 hour before the test. */
+function testWindow(drivingTestDateTime: string) {
+  const [date, time] = drivingTestDateTime.split("T");
+  const startMinutes = toMinutes(time || "09:00") - 60;
+  const fmt = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+  return { date, startTime: fmt(startMinutes), startMinutes };
+}
+
 function withTheory(pupil: User) {
   return {
     ...pupil,
@@ -131,7 +144,70 @@ export async function PATCH(req: Request) {
     patch.visionCheckedBy = visionChecked ? (checkedBy || "Mark") : undefined;
   }
 
+  // Test-date changes move/cancel any booked test slot (Mark,
+  // 2026-12-13): clearing the date cancels the booking (hours
+  // refunded, calendar event deleted, emails sent); moving the
+  // date moves the booking if the new window is free — if it
+  // clashes, nothing changes and the pupil is told why.
+  const oldTest = pupil.drivingTestDateTime || null;
+  const newTest = patch.drivingTestDateTime !== undefined ? patch.drivingTestDateTime : oldTest;
+  let testBooking: "cancelled" | "moved" | null = null;
+  if (newTest !== oldTest) {
+    const bookedTests = (await getLessons()).filter(
+      (l) => l.pupilId === pupil.id && l.isTest && l.status === "booked",
+    );
+    if (bookedTests.length > 0 && newTest) {
+      const win = testWindow(newTest);
+      const dayLessons = (await getLessons()).filter(
+        (l) => l.date === win.date && l.status === "booked" && !bookedTests.some((b) => b.id === l.id),
+      );
+      const check = checkSlot(win.startMinutes, 180, dayLessons,
+        shiftsForDate(win.date, await getWorkShifts(win.date, win.date)),
+        { durationMinutes: 180, pickup: pupil.homeAddress || "", dropoff: pupil.homeAddress || "", pupilId: pupil.id, allowOutsideTeachingHours: true },
+        blocksForDate(win.date, await getBlockedTimes()));
+      if (!check.available) {
+        return NextResponse.json(
+          { error: `Your booked test slot cannot move to the new test time — it clashes with your instructor's diary${check.reason ? `: ${check.reason}` : ""}. Your test date and booking are unchanged; please message your instructor.` },
+          { status: 409 },
+        );
+      }
+    }
+    const updatedFirst = await updateUser(pupil.id, patch);
+    if (!updatedFirst) return NextResponse.json({ error: "Pupil not found." }, { status: 404 });
+    for (const lesson of bookedTests) {
+      if (!newTest) {
+        const cancelled = await updateLesson(lesson.id, { status: "cancelled" });
+        const drawn = lesson.paymentMethod === "block" ? lesson.hoursDrawnMinutes || 150 : 0;
+        if (drawn > 0) {
+          await addHourCredit({
+            id: `hours-${Date.now()}-${lesson.id}`, pupilId: pupil.id, minutes: drawn,
+            amountGbp: 0, kind: "refund", lessonId: lesson.id,
+            note: "Test date cleared — test slot cancelled, hours refunded",
+            createdAt: new Date().toISOString(),
+          });
+        }
+        if (isBookedLessonsConfigured() && lesson.googleEventId) {
+          await deleteBookedLessonEvent(lesson.googleEventId).catch(() => undefined);
+        }
+        if (cancelled) await sendLessonEmails("cancelled", cancelled).catch(() => undefined);
+        testBooking = "cancelled";
+      } else {
+        const win = testWindow(newTest);
+        const moved = await updateLesson(lesson.id, { date: win.date, startTime: win.startTime, durationMinutes: 180 });
+        if (moved && isBookedLessonsConfigured()) {
+          try {
+            if (moved.googleEventId) await updateBookedLessonEvent(moved.googleEventId, moved);
+            else await syncLessonToCalendar(moved);
+          } catch { /* calendar best-effort */ }
+        }
+        if (moved) await sendLessonEmails("amended", moved).catch(() => undefined);
+        testBooking = "moved";
+      }
+    }
+    return NextResponse.json({ pupil: withTheory(updatedFirst), testBooking });
+  }
+
   const updated = await updateUser(pupil.id, patch);
   if (!updated) return NextResponse.json({ error: "Pupil not found." }, { status: 404 });
-  return NextResponse.json({ pupil: withTheory(updated) });
+  return NextResponse.json({ pupil: withTheory(updated), testBooking });
 }
