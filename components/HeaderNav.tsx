@@ -44,8 +44,8 @@ export default function HeaderNav() {
   if (session?.role === "instructor") {
     return (
       <>
-        {item("/book", "Book a lesson")}
         {item("/schedule", "Schedule")}
+        {item("/book", "Book a lesson")}
         {item("/pupils", "Pupils")}
         {item("/messages", "Messages")}
         {item("/dashboard", "Dashboard")}
@@ -56,8 +56,8 @@ export default function HeaderNav() {
   if (session?.role === "pupil") {
     return (
       <>
-        {item("/book", "Book a lesson")}
         {item("/schedule", "Schedule")}
+        {item("/book", "Book a lesson")}
         {item("/progress", "Progress")}
         {item("/hours", "My hours")}
         {item("/messages", "Messages")}

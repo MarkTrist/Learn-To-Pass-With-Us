@@ -11,8 +11,9 @@ import {
  * Terms splash for new pupils. Shown until they agree — on whatever
  * page they are on, not just the home page.
  *
- * The agreement is kept in the signed-in session record
- * (termsAcceptedAt), so it survives reloads on this device. The
+ * The agreement is stored on the pupil's account
+ * (users.terms_accepted_at via POST /api/terms/accept) and copied
+ * into the session record at log-in, so it shows once ever. The
  * check re-runs whenever the session changes (sign-up, log-in,
  * Google sign-in), because the session can be written after this
  * component first mounts.
@@ -32,9 +33,27 @@ export default function TermsModal() {
 
   if (!open) return null;
 
-  function agree() {
-    writeSession({ termsAcceptedAt: new Date().toISOString() });
+  async function agree() {
+    const session = readSession();
+    const now = new Date().toISOString();
+    // Store on the account so it is once ever, any device; the
+    // session copy hides the splash immediately either way.
+    writeSession({ termsAcceptedAt: now });
     setOpen(false);
+    if (session?.id) {
+      try {
+        const res = await fetch("/api/terms/accept", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ userId: session.id }),
+        });
+        const data = await res.json().catch(() => null);
+        if (data?.termsAcceptedAt) writeSession({ termsAcceptedAt: data.termsAcceptedAt });
+      } catch {
+        // Offline — splash stays hidden on this device and will
+        // reappear elsewhere until the account records it.
+      }
+    }
   }
 
   return (

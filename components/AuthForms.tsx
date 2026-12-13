@@ -28,7 +28,7 @@ async function googleSignIn(setMessage: (m: string) => void) {
     setMessage("Google sign-in is not configured yet — set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Vercel, then enable the Google provider (see README).");
     return;
   }
-  await signIn("google", { callbackUrl: "/dashboard" });
+  await signIn("google", { callbackUrl: "/schedule" });
 }
 
 /**
@@ -68,7 +68,7 @@ export function SignupForm({ role }: { role: Role }) {
     setMessage(isPupil
       ? "Account created. Please agree to the terms on the next screen."
       : "Instructor account created.");
-    window.location.href = "/dashboard";
+    window.location.href = "/schedule";
   }
 
   return (
@@ -159,7 +159,7 @@ export function LoginForm({ role }: { role: Role }) {
     // Write the session through the shared helper so every page
     // (including the Terms splash) is told the session changed.
     writeSession(data.user);
-    window.location.href = "/dashboard";
+    window.location.href = "/schedule";
   }
 
   return (

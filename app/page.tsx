@@ -2,10 +2,12 @@ import Image from "next/image";
 import Link from "next/link";
 import InstructorStatus from "../components/InstructorStatus";
 import PricesSection from "../components/PricesSection";
+import HomeRedirect from "../components/HomeRedirect";
 
 export default function Home() {
   return (
     <>
+      <HomeRedirect />
       <section className="hero">
         <h1>Learn To Pass With Us</h1>
         <p>Patient, friendly driving lessons — book online, pay by card or cash, and track your progress to test day.</p>

@@ -27,12 +27,13 @@ export default function SessionSync() {
       .then((d) => {
         if (stopped || !d?.user?.id) return;
         const current = readSession();
-        if (current?.id !== d.user.id || current?.role !== d.user.role) {
+        if (current?.id !== d.user.id || current?.role !== d.user.role || (d.user.termsAcceptedAt && current?.termsAcceptedAt !== d.user.termsAcceptedAt)) {
           writeSession({
             id: d.user.id,
             name: d.user.name,
             email: d.user.email,
             role: d.user.role,
+            termsAcceptedAt: d.user.termsAcceptedAt ?? current?.termsAcceptedAt ?? null,
           });
         }
       })
