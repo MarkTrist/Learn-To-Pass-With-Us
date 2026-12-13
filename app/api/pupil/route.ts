@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { addHourCredit, getLessons, getBlockedTimes, getUsers, updateLesson, updateUser } from "../../../lib/data";
+import { addHourCredit, getHoursBalanceMinutes, getLessons, getBlockedTimes, getUsers, updateLesson, updateUser } from "../../../lib/data";
 import { blocksForDate, checkSlot, getWorkShifts, shiftsForDate, toMinutes } from "../../../lib/availability";
 import { deleteBookedLessonEvent, isBookedLessonsConfigured, updateBookedLessonEvent } from "../../../lib/google-calendar";
-import { syncLessonToCalendar } from "../../../lib/bookings";
+import { createBookedLesson, syncLessonToCalendar } from "../../../lib/bookings";
 import { sendLessonEmails } from "../../../lib/email";
 import type { User } from "../../../lib/types";
 import { theoryExpiryDate, theoryExpired, daysUntilTheoryExpiry } from "../../../lib/theory";
@@ -37,7 +37,9 @@ import { theoryExpiryDate, theoryExpired, daysUntilTheoryExpiry } from "../../..
 /** 3-hour test window starting 1 hour before the test. */
 function testWindow(drivingTestDateTime: string) {
   const [date, time] = drivingTestDateTime.split("T");
-  const startMinutes = toMinutes(time || "09:00") - 60;
+  // Round start DOWN to nearest 15 min: pupil always gets at
+  // least the full hour before the test, diary stays tidy.
+  const startMinutes = Math.floor((toMinutes(time || "09:00") - 60) / 15) * 15;
   const fmt = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
   return { date, startTime: fmt(startMinutes), startMinutes };
 }
@@ -62,7 +64,8 @@ export async function GET(req: Request) {
 
 export async function PATCH(req: Request) {
   const body = await req.json().catch(() => ({}));
-  const { pupilId, name, homeAddress, savedAddresses, theoryPassDate, drivingTestDateTime, licenceChecked, visionChecked, checkedBy } = body as {
+  const { pupilId, name, homeAddress, savedAddresses, theoryPassDate, drivingTestDateTime, licenceChecked, visionChecked, checkedBy, ownCarTest } = body as {
+    ownCarTest?: boolean;
     pupilId?: string;
     name?: string;
     homeAddress?: string;
@@ -151,7 +154,7 @@ export async function PATCH(req: Request) {
   // clashes, nothing changes and the pupil is told why.
   const oldTest = pupil.drivingTestDateTime || null;
   const newTest = patch.drivingTestDateTime !== undefined ? patch.drivingTestDateTime : oldTest;
-  let testBooking: "cancelled" | "moved" | null = null;
+  let testBooking: "cancelled" | "moved" | "booked" | "clash" | null = null;
   if (newTest !== oldTest) {
     const bookedTests = (await getLessons()).filter(
       (l) => l.pupilId === pupil.id && l.isTest && l.status === "booked",
@@ -203,6 +206,20 @@ export async function PATCH(req: Request) {
         if (moved) await sendLessonEmails("amended", moved).catch(() => undefined);
         testBooking = "moved";
       }
+    }
+    // Auto-book (Mark, 2026-12-13): saving a test date books the
+    // 3-hour slot straight away when the window is free. A clash
+    // still saves the date; the pupil is told to message Mark.
+    if (newTest && bookedTests.length === 0) {
+      const win = testWindow(newTest);
+      const balance = await getHoursBalanceMinutes(pupil.id);
+      const result = await createBookedLesson({
+        date: win.date, startTime: win.startTime, durationMinutes: 180,
+        pickup: pupil.homeAddress || "", dropoff: pupil.homeAddress || "",
+        paymentMethod: balance > 0 ? "block" : "cash",
+        ownCar: Boolean(ownCarTest), isTest: true, pupilId: pupil.id,
+      });
+      testBooking = "error" in result ? "clash" : "booked";
     }
     return NextResponse.json({ pupil: withTheory(updatedFirst), testBooking });
   }

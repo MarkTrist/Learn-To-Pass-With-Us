@@ -19,7 +19,9 @@ import { createBookedLesson } from "../../../lib/bookings";
 
 function testWindow(drivingTestDateTime: string) {
   const [date, time] = drivingTestDateTime.split("T");
-  const startMinutes = toMinutes(time || "09:00") - 60;
+  // Round start DOWN to nearest 15 min: pupil always gets at
+  // least the full hour before the test, diary stays tidy.
+  const startMinutes = Math.floor((toMinutes(time || "09:00") - 60) / 15) * 15;
   const startTime = `${String(Math.floor(startMinutes / 60)).padStart(2, "0")}:${String(startMinutes % 60).padStart(2, "0")}`;
   const endMinutes = startMinutes + 180;
   const endTime = `${String(Math.floor(endMinutes / 60) % 24).padStart(2, "0")}:${String(endMinutes % 60).padStart(2, "0")}`;

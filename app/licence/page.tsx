@@ -84,14 +84,16 @@ export default function LicencePage() {
   async function saveTheory() {
     const res = await fetch("/api/pupil", {
       method: "PATCH", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pupilId: pupil?.id, theoryPassDate: passDate || null, drivingTestDateTime: testDateTime || null }),
+      body: JSON.stringify({ pupilId: pupil?.id, theoryPassDate: passDate || null, drivingTestDateTime: testDateTime || null, ownCarTest }),
     });
     const data = await res.json();
     if (!res.ok) { setMessage(data.error || "Could not save."); return; }
     setPupil(data.pupil);
     setEditingTest(false);
     setMessage(
-      data.testBooking === "moved" ? "Test date amended — your booked test slot has moved to the new date."
+      data.testBooking === "booked" ? "Test date saved and your 3-hour test slot is booked — see your schedule."
+      : data.testBooking === "clash" ? "Test date saved, but that time clashes with your instructor's diary so no slot was booked — please message your instructor."
+      : data.testBooking === "moved" ? "Test date amended — your booked test slot has moved to the new date."
       : data.testBooking === "cancelled" ? "Test date cleared — your booked test slot has been cancelled and any hours refunded."
       : "Theory and test details saved.");
   }
@@ -201,9 +203,14 @@ export default function LicencePage() {
             </p>
             {!passDate && <p className="muted">Add your theory pass date first — you can only add a practical test date once you have passed your theory.</p>}
             {pupil?.drivingTestDateTime && <p>Booked test: <strong>{formatTestDateTime(pupil.drivingTestDateTime)}</strong></p>}
-            <button type="button" onClick={saveTheory}>Save theory and test details</button>{" "}
+            <p className="muted">Saving a test date also books your 3-hour test slot (from about an hour before your test, charged as 2.5 hours) straight away, if that time is free in your instructor&apos;s diary.</p>
+            <label style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: "normal" }}>
+              <input type="checkbox" checked={ownCarTest} onChange={(e) => setOwnCarTest(e.target.checked)} style={{ width: "auto" }} />
+              Use my own car for the test
+            </label>
+            <button type="button" onClick={saveTheory}>{editingTest ? "Amend test date and move my booking" : "Save test date and book my test slot"}</button>{" "}
             {pupil?.drivingTestDateTime && !editingTest && (
-              <button type="button" className="secondary" onClick={() => { setEditingTest(true); setMessage("Change the test date and time above, then Save — a booked test slot will move with it."); }}>Amend test date</button>
+              <button type="button" className="secondary" onClick={() => { setEditingTest(true); setMessage("Change the test date and time above, then Amend — your booked test slot will move with it."); }}>Amend test date</button>
             )}{" "}
             {pupil?.drivingTestDateTime && (
               <button type="button" className="secondary" onClick={clearTestDate}>Clear test date</button>
@@ -214,10 +221,11 @@ export default function LicencePage() {
 
       {pupil?.drivingTestDateTime && (
         <div className="card">
-          <h2>Book your test slot</h2>
+          <h2>Your test slot</h2>
           <p>
-            Your instructor blocks <strong>3 hours</strong> from 1 hour before your test
+            Your instructor blocks <strong>3 hours</strong> from about an hour before your test
             (warm-up lesson, drive there, test, drive back), charged as <strong>2.5 hours</strong>.
+            Saving your test date books this automatically when the time is free.
           </p>
           {testSlot ? (
             testSlot.alreadyBooked ? (
