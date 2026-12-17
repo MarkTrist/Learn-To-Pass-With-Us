@@ -1,0 +1,45 @@
+name: Temp Replace
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  replace:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Replace site from zip
+        run: |
+          set -euo pipefail
+          ZIP="learn-to-pass-with-us-code.zip"
+          test -f "$ZIP"
+          rm -rf /tmp/unpacked /tmp/site
+          mkdir -p /tmp/unpacked /tmp/site
+          unzip -q "$ZIP" -d /tmp/unpacked
+          PKG=$(find /tmp/unpacked -name package.json -not -path "*/node_modules/*" -printf '%d %p\n' | sort -n | head -n 1 | cut -d' ' -f2-)
+          test -n "$PKG"
+          SRC=$(dirname "$PKG")
+          echo "Site source: $SRC"
+          ls -la "$SRC"
+          cp -a "$SRC"/. /tmp/site/
+          rm -rf /tmp/site/.git /tmp/site/node_modules /tmp/site/.next /tmp/site/__MACOSX
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a /tmp/site/. .
+          rm -f learn-to-pass-with-us-code.zip
+          rm -f .github/workflows/temp-replace.yml
+          rm -rf __MACOSX
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git commit -m "Deploy Learn To Pass With Us update (live Google Maps travel times in booking)"
+          git push origin HEAD:main
