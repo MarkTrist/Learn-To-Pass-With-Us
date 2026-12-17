@@ -47,6 +47,7 @@ export default function HeaderNav() {
         {item("/schedule", "Schedule")}
         {item("/book", "Book a lesson")}
         {item("/pupils", "Pupils")}
+        {item("/routes", "Routes")}
         {item("/messages", "Messages")}
         {item("/dashboard", "Dashboard")}
       </>
@@ -59,6 +60,7 @@ export default function HeaderNav() {
         {item("/schedule", "Schedule")}
         {item("/book", "Book a lesson")}
         {item("/progress", "Progress")}
+        {item("/routes", "Routes")}
         {item("/hours", "My hours")}
         {item("/messages", "Messages")}
         {item("/licence", "Licence")}

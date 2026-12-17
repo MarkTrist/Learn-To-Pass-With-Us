@@ -153,6 +153,34 @@ CREATE TABLE IF NOT EXISTS password_resets (
   used_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Practice routes (Dec 2026) — Mark's RouteReady loops, built into
+-- the site. Practice loops around the Chichester test area, never
+-- claimed as official DVSA test routes.
+CREATE TABLE IF NOT EXISTS practice_routes (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  difficulty TEXT NOT NULL CHECK (difficulty IN ('Easy', 'Moderate', 'Challenging')),
+  area TEXT,
+  duration_label TEXT,
+  distance_label TEXT,
+  skills TEXT,
+  notes TEXT,
+  start_point TEXT,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- A pupil's own tricky junctions to practise / mark mastered.
+CREATE TABLE IF NOT EXISTS pupil_junctions (
+  id TEXT PRIMARY KEY,
+  pupil_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  notes TEXT,
+  status TEXT NOT NULL DEFAULT 'to_practise' CHECK (status IN ('to_practise', 'mastered')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS pupil_junctions_pupil_idx ON pupil_junctions (pupil_id);
 `;
 
 /**
@@ -204,6 +232,26 @@ async function seedDemoData() {
     INSERT INTO site_settings (key, value, updated_at)
     VALUES ('instructor_status_v2', '1', now())
     ON CONFLICT (key) DO NOTHING`;
+
+  // The three RouteReady practice loops Mark started with (Dec
+  // 2026). Seeded once only, guarded by a marker setting, so a
+  // route Mark amends or deletes on the Routes page is never put
+  // back by a redeploy.
+  const { rows: routeSeed } = await sql`
+    SELECT 1 FROM site_settings WHERE key = 'practice_routes_seeded'`;
+  if (routeSeed.length === 0) {
+    await sql`
+      INSERT INTO practice_routes (id, name, difficulty, area, duration_label, distance_label, skills, notes, start_point, sort_order)
+      VALUES
+        ('route-chichester-east', 'Chichester east loop', 'Moderate', 'Chichester east', '20–30 min', '~4.4 miles', 'Roundabouts', 'Practice loop around the east side of Chichester — roundabouts and busier junctions.', 'Chichester, West Sussex', 1),
+        ('route-fishbourne-west', 'Fishbourne & west loop', 'Easy', 'Fishbourne & west Chichester', '20–30 min', '~4.4 miles', 'Local roads', 'A gentler loop on local roads through Fishbourne and west Chichester.', 'Fishbourne, Chichester', 2),
+        ('route-lavant-north', 'Lavant & north loop', 'Challenging', 'Lavant & north Chichester', '30–40 min', '~6.7 miles', 'Country roads', 'Longer loop north through Lavant — country roads, bends and changing speed limits.', 'Lavant, Chichester', 3)
+      ON CONFLICT (id) DO NOTHING`;
+    await sql`
+      INSERT INTO site_settings (key, value, updated_at)
+      VALUES ('practice_routes_seeded', '1', now())
+      ON CONFLICT (key) DO NOTHING`;
+  }
 }
 
 async function initSchema(): Promise<void> {
