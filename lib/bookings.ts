@@ -2,6 +2,7 @@ import {
   findLessonByStripeSessionId,
   findLessonByStripeSessionIdTx,
   getBlockedTimes,
+  getLessons,
   getHoursBalanceMinutesTx,
   getUserById,
   insertHourCreditTx,
@@ -10,7 +11,7 @@ import {
   updateLesson,
 } from "./data";
 import { runInTransaction } from "./db";
-import { blocksForDate, checkSlot, getWorkShifts, shiftsForDate, toMinutes } from "./availability";
+import { blocksForDate, checkSlot, getWorkShifts, prepareTravelMinutes, shiftsForDate, toMinutes } from "./availability";
 import { createBookedLessonEvent, isBookedLessonsConfigured } from "./google-calendar";
 import { getInstructorStatus } from "./data";
 import { getPriceGbp, getRemainderPriceGbp } from "./pricing";
@@ -133,6 +134,15 @@ export async function createBookedLesson(
   // fails — see lib/availability.ts.) Blocked-out time likewise.
   const dayShifts = shiftsForDate(date, await getWorkShifts(date, date));
   const dayBlocks = blocksForDate(date, await getBlockedTimes());
+  // Live travel times are fetched BEFORE the transaction too, so
+  // the advisory lock is never held during a Google Routes call.
+  // Pairs are worked out from the day's lessons as they stand now;
+  // a lesson booked in the meantime falls back to the estimator
+  // for its pair inside checkSlot (see lib/travel.ts).
+  const travelMinutes = await prepareTravelMinutes(
+    { pickup, dropoff, pupilId: pupil },
+    (await getLessons()).filter((l) => l.date === date),
+  );
 
   const result = await runInTransaction(async (client) => {
     // Serialise bookings for this date: while this transaction
@@ -172,6 +182,7 @@ export async function createBookedLesson(
       dropoff,
       pupilId: pupil,
       allowOutsideTeachingHours: isTest,
+      travelMinutes,
     }, dayBlocks);
     if (!check.available) {
       return {

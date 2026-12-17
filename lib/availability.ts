@@ -1,6 +1,6 @@
 import type { AvailabilitySlot, BlockedTime, Lesson } from "./types";
 import { getBlockedTimes, getLessons } from "./data";
-import { estimateTravelMinutes, MAX_TRAVEL_MINUTES } from "./travel";
+import { estimateTravelMinutes, getTravelMinutes, MAX_TRAVEL_MINUTES, travelKey } from "./travel";
 import { fetchWorkShifts, isLiveCalendarConfigured } from "./google-calendar";
 
 /**
@@ -37,8 +37,8 @@ import { fetchWorkShifts, isLiveCalendarConfigured } from "./google-calendar";
  * drop-off to the next lesson's pickup. Maximum driving time is
  * 30 minutes. For a different pupil it must fit inside the
  * 30-minute gap; for the same pupil it is the only gap required.
- * See lib/travel.ts — the demo estimator there is replaced by a
- * routing API in production.
+ * See lib/travel.ts — live Google Routes driving times (plus a
+ * 5-minute buffer), with the old estimator as fallback.
  *
  * Lessons are read from Postgres (lib/data.ts), so every server
  * copy sees the same bookings. getAvailability() is therefore
@@ -149,6 +149,11 @@ export interface AvailabilityOptions {
   /** Practical-test bookings start 1hr before the test, which can
    * be before 07:00 — the teaching-hours window does not apply. */
   allowOutsideTeachingHours?: boolean;
+  /** Pre-fetched live travel minutes keyed by travelKey(from,to).
+   * checkSlot stays synchronous; callers await
+   * prepareTravelMinutes() first. Missing pairs fall back to the
+   * estimator, so an unprepared call behaves exactly as before. */
+  travelMinutes?: Map<string, number>;
 }
 
 /** Blocked-out time on a given date, in that date's minutes. */
@@ -175,6 +180,35 @@ export function blocksForDate(date: string, blocks: BlockedTime[]): DayBlock[] {
     }
   }
   return out;
+}
+
+function travelBetween(opts: AvailabilityOptions, from: string, to: string): number {
+  return opts.travelMinutes?.get(travelKey(from, to)) ?? estimateTravelMinutes(from, to);
+}
+
+/**
+ * Pre-fetch live travel times for every lesson that could sit
+ * next to a candidate slot with these pickup/drop-off addresses:
+ * previous lesson drop-off -> pickup, and drop-off -> next lesson
+ * pickup. Parallel and cached in lib/travel.ts; failures fall
+ * back to the estimator inside getTravelMinutes().
+ */
+export async function prepareTravelMinutes(
+  opts: AvailabilityOptions,
+  lessons: Lesson[],
+): Promise<Map<string, number>> {
+  const pairs = new Map<string, [string, string]>();
+  for (const l of lessons) {
+    if (l.status !== "booked" || l.id === opts.excludeLessonId) continue;
+    const before: [string, string] = [l.dropoff || l.pickup, opts.pickup || ""];
+    const after: [string, string] = [opts.dropoff || opts.pickup || "", l.pickup];
+    pairs.set(travelKey(...before), before);
+    pairs.set(travelKey(...after), after);
+  }
+  const entries = await Promise.all(
+    [...pairs.entries()].map(async ([key, [from, to]]) => [key, await getTravelMinutes(from, to)] as const),
+  );
+  return new Map(entries);
 }
 
 /**
@@ -231,7 +265,7 @@ export function checkSlot(
     }
     // This lesson after an existing one.
     if (start >= lEnd) {
-      const travel = estimateTravelMinutes(l.dropoff || l.pickup, opts.pickup || "");
+      const travel = travelBetween(opts, l.dropoff || l.pickup, opts.pickup || "");
       if (travel > MAX_TRAVEL_MINUTES) {
         return { available: false, reason: `Travel time over ${MAX_TRAVEL_MINUTES} min from previous lesson` };
       }
@@ -245,7 +279,7 @@ export function checkSlot(
     }
     // This lesson before an existing one.
     if (end <= lStart) {
-      const travel = estimateTravelMinutes(opts.dropoff || opts.pickup || "", l.pickup);
+      const travel = travelBetween(opts, opts.dropoff || opts.pickup || "", l.pickup);
       if (travel > MAX_TRAVEL_MINUTES) {
         return { available: false, reason: `Travel time over ${MAX_TRAVEL_MINUTES} min to next lesson` };
       }
@@ -269,6 +303,8 @@ export async function getAvailability(days = 14, opts: AvailabilityOptions = {})
   const shifts = await getWorkShifts(startIso, endIso);
   const allLessons = opts.lessons ?? (await getLessons());
   const allBlocks = opts.blocks ?? (await getBlockedTimes());
+  const travelMinutes = opts.travelMinutes ?? (await prepareTravelMinutes(opts, allLessons));
+  const slotOpts: AvailabilityOptions = { ...opts, travelMinutes };
   const slots: AvailabilitySlot[] = [];
   for (let d = 0; d < days; d++) {
     const date = new Date(today);
@@ -283,7 +319,7 @@ export async function getAvailability(days = 14, opts: AvailabilityOptions = {})
 
     for (let start = TEACHING_START_MINUTES; start <= TEACHING_LAST_START_MINUTES; start += 30) {
       const end = start + duration;
-      const check = checkSlot(start, duration, dayLessons, dayShifts, opts, dayBlocks);
+      const check = checkSlot(start, duration, dayLessons, dayShifts, slotOpts, dayBlocks);
       slots.push({ date: iso, startTime: toTime(start), endTime: toTime(end), available: check.available, reason: check.reason });
     }
   }

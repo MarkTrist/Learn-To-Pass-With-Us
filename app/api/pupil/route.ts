@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { addHourCredit, getHoursBalanceMinutes, getLessons, getBlockedTimes, getUsers, updateLesson, updateUser } from "../../../lib/data";
-import { blocksForDate, checkSlot, getWorkShifts, shiftsForDate, toMinutes } from "../../../lib/availability";
+import { blocksForDate, checkSlot, getWorkShifts, prepareTravelMinutes, shiftsForDate, toMinutes } from "../../../lib/availability";
 import { deleteBookedLessonEvent, isBookedLessonsConfigured, updateBookedLessonEvent } from "../../../lib/google-calendar";
 import { createBookedLesson, syncLessonToCalendar } from "../../../lib/bookings";
 import { sendLessonEmails } from "../../../lib/email";
@@ -164,9 +164,10 @@ export async function PATCH(req: Request) {
       const dayLessons = (await getLessons()).filter(
         (l) => l.date === win.date && l.status === "booked" && !bookedTests.some((b) => b.id === l.id),
       );
+      const moveOpts = { durationMinutes: 180, pickup: pupil.homeAddress || "", dropoff: pupil.homeAddress || "", pupilId: pupil.id, allowOutsideTeachingHours: true };
       const check = checkSlot(win.startMinutes, 180, dayLessons,
         shiftsForDate(win.date, await getWorkShifts(win.date, win.date)),
-        { durationMinutes: 180, pickup: pupil.homeAddress || "", dropoff: pupil.homeAddress || "", pupilId: pupil.id, allowOutsideTeachingHours: true },
+        { ...moveOpts, travelMinutes: await prepareTravelMinutes(moveOpts, dayLessons) },
         blocksForDate(win.date, await getBlockedTimes()));
       if (!check.available) {
         return NextResponse.json(

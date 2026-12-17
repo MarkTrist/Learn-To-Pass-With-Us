@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { NextResponse } from "next/server";
 import { getBlockedTimes, getHoursBalanceMinutes, getLessons, getUserById } from "../../../lib/data";
-import { blocksForDate, checkSlot, getWorkShifts, shiftsForDate, toMinutes } from "../../../lib/availability";
+import { blocksForDate, checkSlot, getWorkShifts, prepareTravelMinutes, shiftsForDate, toMinutes } from "../../../lib/availability";
 import { createBookedLesson } from "../../../lib/bookings";
 
 /**
@@ -42,13 +42,15 @@ async function testSlotState(pupilId: string) {
   const dayLessons = lessons.filter((l) => l.date === win.date && l.status === "booked");
   const dayShifts = shiftsForDate(win.date, await getWorkShifts(win.date, win.date));
   const dayBlocks = blocksForDate(win.date, await getBlockedTimes());
-  const check = checkSlot(win.startMinutes, 180, dayLessons, dayShifts, {
+  const testOpts = {
     durationMinutes: 180,
     pickup: pupil.homeAddress || "",
     dropoff: pupil.homeAddress || "",
     pupilId,
     allowOutsideTeachingHours: true,
-  }, dayBlocks);
+  };
+  const check = checkSlot(win.startMinutes, 180, dayLessons, dayShifts,
+    { ...testOpts, travelMinutes: await prepareTravelMinutes(testOpts, dayLessons) }, dayBlocks);
   const balanceMinutes = await getHoursBalanceMinutes(pupilId);
   return {
     pupil,
