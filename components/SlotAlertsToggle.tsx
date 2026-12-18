@@ -65,7 +65,7 @@ export default function SlotAlertsToggle() {
     <div className="card" style={{ padding: 14 }}>
       <strong>Alert me when slots open up</strong>
       <p className="muted" style={{ margin: "6px 0" }}>
-        Be first to hear when a slot opens — if a lesson is cancelled or new time frees up,
+        Be first to hear when a slot opens — if a lesson is cancelled or moved, or new time frees up,
         we&apos;ll ping you straight away so you can grab it. First come, first served.
         Slot alerts are notification-only (no email — it would arrive too late), so
         notifications must be turned on for this device. At most 3 alerts a day.

@@ -7,7 +7,7 @@ import { deleteBookedLessonEvent, isBookedLessonsConfigured, updateBookedLessonE
 import type { Lesson } from "../../../lib/types";
 import { sendLessonEmails } from "../../../lib/email";
 import { sendLessonPush } from "../../../lib/push";
-import { notifyCancelledLessonSlotOpened } from "../../../lib/slot-alerts";
+import { notifyAmendedLessonSlotOpened, notifyCancelledLessonSlotOpened } from "../../../lib/slot-alerts";
 
 /** Lessons the dashboard and schedule show: booked and completed.
  * Cancelled lessons are hidden everywhere (they are still in the
@@ -231,6 +231,11 @@ export async function PATCH(req: Request) {
   } else if (date || startTime || durationMinutes || pickup || dropoff) {
     await sendLessonEmails("amended", updated).catch(() => undefined);
     await sendLessonPush("amended", updated).catch(() => undefined);
+    // Slot alerts: a move frees the old slot just like a
+    // cancellation does (Mark, 2026-12-18 — any change alerts).
+    // Address-only amends free nothing and alert nobody; the
+    // guardrails live in lib/slot-alerts.ts.
+    await notifyAmendedLessonSlotOpened(existing, updated).catch(() => undefined);
   }
 
   const lessons = await getLessons();

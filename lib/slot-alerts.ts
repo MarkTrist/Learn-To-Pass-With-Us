@@ -15,8 +15,9 @@ import type { BlockedTime, Lesson } from "./types";
 /**
  * Slot alerts (Dec 2026) — the selling point for turning
  * notifications on: pupils who opt in ("Alert me when slots open
- * up") are first to hear when a cancellation or a removed block
- * frees a bookable slot, first come first served.
+ * up") are first to hear when a cancellation, an amend that moves
+ * a lesson, or a removed block frees a bookable slot, first come
+ * first served.
  *
  * Push only, deliberately: an email would arrive too late to be
  * first, and would spam inboxes. The toggle UI says notifications
@@ -204,6 +205,63 @@ export async function notifyCancelledLessonSlotOpened(lesson: Lesson): Promise<v
     if (slot) await notifySlotOpened(slot, lesson.pupilId);
   } catch (err) {
     console.warn("[slot-alerts] cancelled-lesson alert failed:", err instanceof Error ? err.message : err);
+  }
+}
+
+/**
+ * A lesson was amended to a different date/time (by pupil or
+ * instructor, including a moved practical-test slot): alert the
+ * vacated old time, with the same guardrails as a cancellation.
+ * Call AFTER the amend is saved, so availability checks see the
+ * lesson in its new place — including the 30-minute gap to it.
+ *
+ * - Address-only amends (same date, start and length) free
+ *   nothing: no alert.
+ * - If the new time overlaps the old, only the freed portion(s)
+ *   are offered — e.g. shortening 10:00–12:00 to 10:00–11:00
+ *   frees 11:00–12:00, and even that only alerts if a standard
+ *   lesson genuinely fits there with the gap to the moved lesson.
+ * - Lengthening a lesson frees nothing.
+ * - One alert per amend (the earliest bookable freed slot), even
+ *   if both ends were trimmed.
+ */
+export async function notifyAmendedLessonSlotOpened(
+  before: Lesson,
+  after: Lesson,
+): Promise<void> {
+  try {
+    if (
+      before.date === after.date &&
+      before.startTime === after.startTime &&
+      before.durationMinutes === after.durationMinutes
+    ) {
+      return; // address-only (or no-op) amend — nothing freed
+    }
+    const oldStart = toMinutes(before.startTime);
+    const oldEnd = oldStart + before.durationMinutes;
+    // Freed windows on the old date: the whole old slot if the
+    // lesson moved to another day, else old minus new.
+    const windows: { start: number; end: number }[] = [];
+    if (before.date !== after.date) {
+      windows.push({ start: oldStart, end: oldEnd });
+    } else {
+      const newStart = toMinutes(after.startTime);
+      const newEnd = newStart + after.durationMinutes;
+      if (newStart > oldStart) windows.push({ start: oldStart, end: Math.min(oldEnd, newStart) });
+      if (newEnd < oldEnd) windows.push({ start: Math.max(oldStart, newEnd), end: oldEnd });
+    }
+    for (const w of windows) {
+      if (w.end - w.start < 60) continue; // no standard lesson fits
+      const slot = await firstBookableInWindow(
+        before.date, w.start, w.end, [120, 90, 60],
+      );
+      if (slot) {
+        await notifySlotOpened(slot, before.pupilId);
+        return;
+      }
+    }
+  } catch (err) {
+    console.warn("[slot-alerts] amended-lesson alert failed:", err instanceof Error ? err.message : err);
   }
 }
 
