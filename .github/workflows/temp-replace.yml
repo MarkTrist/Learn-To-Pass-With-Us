@@ -1,0 +1,30 @@
+name: Temp replace
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  replace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Replace repo with zip contents
+        run: |
+          set -euo pipefail
+          ZIP="learn-to-pass-with-us-code.zip"
+          test -f "$ZIP"
+          TMP="$(mktemp -d)"
+          mkdir -p "$TMP/extracted"
+          unzip -q "$ZIP" -d "$TMP/extracted"
+          PKG="$(find "$TMP/extracted" -name package.json -not -path '*/node_modules/*' | awk '{print gsub(/\//,"/"), $0}' | sort -n | cut -d' ' -f2- | head -n1)"
+          test -n "$PKG"
+          SRC="$(dirname "$PKG")"
+          echo "Source dir: $SRC"
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a "$SRC"/. .
+          rm -f "$ZIP" .github/workflows/temp-replace.yml
+          rmdir .github/workflows .github 2>/dev/null || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Deploy code from zip (VAPID push notifications)" || echo "No changes to commit"
+          git push
