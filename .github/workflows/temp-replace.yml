@@ -1,0 +1,38 @@
+name: Temp Replace
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  replace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Replace repo contents with zip
+        run: |
+          set -euo pipefail
+          ZIP="learn-to-pass-with-us-code.zip"
+          ls -la
+          mkdir -p /tmp/extract
+          unzip -q "$ZIP" -d /tmp/extract
+          find /tmp/extract -maxdepth 3 -print | head -n 200
+          if [ -f /tmp/extract/package.json ]; then
+            SRC=/tmp/extract
+          else
+            PKG=$(find /tmp/extract -name package.json -not -path "*/node_modules/*" | awk '{print length, $0}' | sort -n | cut -d' ' -f2- | head -n 1)
+            if [ -z "$PKG" ]; then echo "package.json not found"; exit 1; fi
+            SRC=$(dirname "$PKG")
+          fi
+          echo "Source dir: $SRC"
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a "$SRC"/. .
+          rm -f "$ZIP" .github/workflows/temp-replace.yml
+          rmdir .github/workflows 2>/dev/null || true
+          rmdir .github 2>/dev/null || true
+          ls -la
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          git commit -m "Deploy Learn To Pass With Us Routes grouping" || echo "No changes to commit"
+          git push
