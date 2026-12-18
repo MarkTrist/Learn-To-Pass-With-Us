@@ -5,6 +5,7 @@ import SessionSync from "../components/SessionSync";
 import TermsModal from "../components/TermsModal";
 import HeaderNav from "../components/HeaderNav";
 import HeaderSession from "../components/HeaderSession";
+import BrandName from "../components/BrandName";
 
 export const metadata = {
   title: "Learn To Pass With Us — Driving School",
@@ -18,7 +19,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <SessionSync />
         <TermsModal />
         <header>
-          <Link href="/" className="brand">Learn To Pass With Us</Link>
+          <Link href="/" className="brand" aria-label="Learn To Pass With Us — home"><BrandName /></Link>
           <HeaderNav />
           <HeaderSession />
         </header>

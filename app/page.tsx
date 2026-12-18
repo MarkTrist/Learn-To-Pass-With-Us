@@ -3,13 +3,14 @@ import Link from "next/link";
 import InstructorStatus from "../components/InstructorStatus";
 import PricesSection from "../components/PricesSection";
 import HomeRedirect from "../components/HomeRedirect";
+import BrandName from "../components/BrandName";
 
 export default function Home() {
   return (
     <>
       <HomeRedirect />
       <section className="hero">
-        <h1>Learn To Pass With Us</h1>
+        <h1 className="hero-title"><BrandName /></h1>
         <p>Patient, friendly driving lessons — book online, pay by card or cash, and track your progress to test day.</p>
         <InstructorStatus />
         {/* public/car.jpg is a likeness of Mark's black 2007 VW Golf GTI.
