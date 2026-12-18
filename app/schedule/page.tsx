@@ -5,6 +5,7 @@ import type { BlockedTime, Lesson } from "../../lib/types";
 import { formatDateShort } from "../../lib/calendar";
 import AddToCalendar from "../../components/AddToCalendar";
 import LessonActions from "../../components/LessonActions";
+import NotificationsButton from "../../components/NotificationsButton";
 import {
   readSession,
   SESSION_CHANGED_EVENT,
@@ -190,6 +191,7 @@ export default function SchedulePage() {
   return (
     <div>
       <h1>Schedule</h1>
+      <NotificationsButton />
       <p className="muted">Booked lessons, in date order. Instructors see all pupils; pupils see their own lessons.</p>
       {message && <p>{message}</p>}
       {loading && <p className="card">Loading schedule…</p>}

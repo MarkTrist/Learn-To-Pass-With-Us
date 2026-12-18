@@ -155,3 +155,27 @@ export async function sendPasswordResetEmail(email: string, token: string): Prom
     link: `${SITE_URL}/reset-password?token=${encodeURIComponent(token)}`,
   });
 }
+
+/** New-pupil signup email to the instructor (Dec 2026). Reuses the
+ * lesson template's variables. Best-effort — never blocks signup. */
+export async function sendNewPupilEmail(pupil: {
+  name: string; email: string; homeAddress?: string; createdAt?: string;
+}): Promise<void> {
+  const templateId = process.env.EMAILJS_TEMPLATE_LESSON;
+  if (!templateId) return;
+  const when = new Date(pupil.createdAt || Date.now()).toLocaleString("en-GB", {
+    weekday: "long", day: "numeric", month: "long", year: "numeric",
+    hour: "2-digit", minute: "2-digit", timeZone: "Europe/London",
+  });
+  await sendEmailJs(templateId, {
+    email: INSTRUCTOR_EMAIL,
+    to_name: "Mark",
+    subject: `New pupil signed up: ${pupil.name}`,
+    intro: `${pupil.name} has just signed up to Learn To Pass With Us.`,
+    lesson_date: when,
+    lesson_time: pupil.email,
+    pickup_location: pupil.homeAddress || "Home address not given yet (Google sign-up)",
+    lesson_focus: "New pupil account",
+    extra: `See your pupils at ${SITE_URL}/pupils`,
+  }).catch(() => false);
+}

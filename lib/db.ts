@@ -181,6 +181,20 @@ CREATE TABLE IF NOT EXISTS pupil_junctions (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS pupil_junctions_pupil_idx ON pupil_junctions (pupil_id);
+
+-- Web Push subscriptions (Dec 2026) — one row per device/browser
+-- a user has enabled notifications on. Endpoint is unique; rows
+-- are deleted when the push service reports them expired (410)
+-- or the user turns notifications off. Cascade-deletes with user.
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  endpoint TEXT NOT NULL UNIQUE,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS push_subscriptions_user_idx ON push_subscriptions (user_id);
 `;
 
 /**

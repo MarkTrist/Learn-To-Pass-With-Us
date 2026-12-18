@@ -6,6 +6,7 @@ import { createBookedLesson, syncLessonToCalendar } from "../../../lib/bookings"
 import { deleteBookedLessonEvent, isBookedLessonsConfigured, updateBookedLessonEvent } from "../../../lib/google-calendar";
 import type { Lesson } from "../../../lib/types";
 import { sendLessonEmails } from "../../../lib/email";
+import { sendLessonPush } from "../../../lib/push";
 
 /** Lessons the dashboard and schedule show: booked and completed.
  * Cancelled lessons are hidden everywhere (they are still in the
@@ -222,8 +223,10 @@ export async function PATCH(req: Request) {
   // Cancellation / amendment emails, best-effort.
   if (status === "cancelled" && existing.status !== "cancelled") {
     await sendLessonEmails("cancelled", updated, reason || undefined).catch(() => undefined);
+    await sendLessonPush("cancelled", updated, reason || undefined).catch(() => undefined);
   } else if (date || startTime || durationMinutes || pickup || dropoff) {
     await sendLessonEmails("amended", updated).catch(() => undefined);
+    await sendLessonPush("amended", updated).catch(() => undefined);
   }
 
   const lessons = await getLessons();

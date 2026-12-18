@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { getLessons, updateLesson } from "../../../../lib/data";
 import { sendLessonEmails } from "../../../../lib/email";
+import { sendLessonPush } from "../../../../lib/push";
 
 /**
  * Day-before lesson reminders. Vercel Cron calls this daily
@@ -29,6 +30,7 @@ export async function GET(req: Request) {
   let sent = 0;
   for (const lesson of due) {
     await sendLessonEmails("reminder", lesson).catch(() => undefined);
+    await sendLessonPush("reminder", lesson).catch(() => undefined);
     await updateLesson(lesson.id, { reminderSentAt: new Date().toISOString() });
     sent += 1;
   }

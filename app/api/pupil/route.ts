@@ -4,6 +4,7 @@ import { blocksForDate, checkSlot, getWorkShifts, prepareTravelMinutes, shiftsFo
 import { deleteBookedLessonEvent, isBookedLessonsConfigured, updateBookedLessonEvent } from "../../../lib/google-calendar";
 import { createBookedLesson, syncLessonToCalendar } from "../../../lib/bookings";
 import { sendLessonEmails } from "../../../lib/email";
+import { sendLessonPush } from "../../../lib/push";
 import type { User } from "../../../lib/types";
 import { theoryExpiryDate, theoryExpired, daysUntilTheoryExpiry } from "../../../lib/theory";
 
@@ -193,7 +194,7 @@ export async function PATCH(req: Request) {
         if (isBookedLessonsConfigured() && lesson.googleEventId) {
           await deleteBookedLessonEvent(lesson.googleEventId).catch(() => undefined);
         }
-        if (cancelled) await sendLessonEmails("cancelled", cancelled).catch(() => undefined);
+        if (cancelled) { await sendLessonEmails("cancelled", cancelled).catch(() => undefined); await sendLessonPush("cancelled", cancelled).catch(() => undefined); }
         testBooking = "cancelled";
       } else {
         const win = testWindow(newTest);
@@ -204,7 +205,7 @@ export async function PATCH(req: Request) {
             else await syncLessonToCalendar(moved);
           } catch { /* calendar best-effort */ }
         }
-        if (moved) await sendLessonEmails("amended", moved).catch(() => undefined);
+        if (moved) { await sendLessonEmails("amended", moved).catch(() => undefined); await sendLessonPush("amended", moved).catch(() => undefined); }
         testBooking = "moved";
       }
     }

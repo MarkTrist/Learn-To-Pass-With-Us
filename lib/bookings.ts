@@ -17,6 +17,7 @@ import { getInstructorStatus } from "./data";
 import { getPriceGbp, getRemainderPriceGbp } from "./pricing";
 import type { Lesson } from "./types";
 import { sendLessonEmails } from "./email";
+import { sendLessonPush } from "./push";
 
 /**
  * Shared lesson-creation logic — used by POST /api/bookings (cash
@@ -261,6 +262,7 @@ export async function createBookedLesson(
   const lesson = synced ?? result.lesson;
   // Confirmation emails (pupil + instructor), best-effort.
   await sendLessonEmails("booked", lesson).catch(() => undefined);
+  await sendLessonPush("booked", lesson).catch(() => undefined);
   return { lesson };
 }
 

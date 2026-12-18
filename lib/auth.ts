@@ -2,6 +2,8 @@ import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
 import { addUser, findUserByEmail } from "./data";
 import type { Role } from "./types";
+import { sendNewPupilEmail } from "./email";
+import { sendNewPupilPush } from "./push";
 
 /**
  * Auth.js (NextAuth v5) — Google sign-in.
@@ -92,15 +94,19 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       const existing = await findUserByEmail(user.email);
       if (!existing) {
         // New Google user — a pupil by default (see header comment).
-        await addUser({
+        const newPupil = {
           id: `user-${Date.now()}`,
           name: user.name || "New pupil",
           email: user.email,
-          role: "pupil",
+          role: "pupil" as const,
           termsAcceptedAt: null,
-          licenceStatus: "not-started",
+          licenceStatus: "not-started" as const,
           createdAt: new Date().toISOString(),
-        });
+        };
+        await addUser(newPupil);
+        // Tell Mark — best-effort, never blocks sign-in.
+        await sendNewPupilEmail(newPupil).catch(() => undefined);
+        await sendNewPupilPush(newPupil.name).catch(() => undefined);
       }
     },
   },
