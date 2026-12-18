@@ -1,0 +1,44 @@
+name: Temp replace from zip
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  replace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Replace repository contents from zip
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP="learn-to-pass-with-us-code.zip"
+          test -f "$ZIP"
+          rm -rf /tmp/extracted
+          mkdir -p /tmp/extracted
+          unzip -q "$ZIP" -d /tmp/extracted
+          SRC="$(find /tmp/extracted -name package.json -printf '%d %h\n' | sort -n | head -n 1 | cut -d' ' -f2-)"
+          test -n "$SRC"
+          test -f "$SRC/package.json"
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a "$SRC"/. .
+          rm -f "$ZIP" .github/workflows/temp-replace.yml
+          rmdir .github/workflows .github 2>/dev/null || true
+          ls -la
+      - name: Commit and push
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git commit -m "Deploy amend slot alerts"
+          git push
