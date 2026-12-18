@@ -84,7 +84,6 @@ export async function POST(req: Request) {
     passwordHash: await hashPassword(password),
     role: role === "instructor" ? "instructor" : "pupil",
     termsAcceptedAt: null,
-    licenceStatus: "not-started",
     homeAddress: (homeAddress || "").trim() || undefined,
     savedAddresses: [
       ...(homeAddress ? [{ label: "Home", address: homeAddress.trim() }] : []),

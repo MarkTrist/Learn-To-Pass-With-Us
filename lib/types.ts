@@ -28,8 +28,6 @@ export interface User {
   passwordHash?: string | null;
   /** Pupils only: true once they have accepted the Terms splash. */
   termsAcceptedAt?: string | null;
-  /** Pupils only: DVLA check-code / licence upload status. */
-  licenceStatus?: "not-started" | "uploaded" | "verified";
   /** Pupils only: date they passed their theory test (YYYY-MM-DD).
    * The theory pass expires 2 years after this date — see
    * lib/theory.ts (theoryExpiryDate). */

@@ -41,7 +41,6 @@ function rowToUser(r: Record<string, unknown>): User {
     passwordHash: (r.password_hash as string | null) ?? null,
     role: r.role as User["role"],
     termsAcceptedAt: toIso(r.terms_accepted_at),
-    licenceStatus: (r.licence_status as User["licenceStatus"]) ?? undefined,
     theoryPassDate: (r.theory_pass_date as string) || undefined,
     drivingTestDateTime: (r.driving_test_datetime as string) || undefined,
     licenceCheckedAt: toIso(r.licence_checked_at),
@@ -145,10 +144,10 @@ export async function findUserByEmail(email: string): Promise<User | undefined> 
 export async function addUser(user: User): Promise<User> {
   await ensureSchema();
   const { rows } = await sql`
-    INSERT INTO users (id, name, email, password_hash, role, terms_accepted_at, licence_status, theory_pass_date, driving_test_datetime, licence_checked_at, licence_checked_by, vision_checked_at, vision_checked_by, home_address, saved_addresses, created_at)
+    INSERT INTO users (id, name, email, password_hash, role, terms_accepted_at, theory_pass_date, driving_test_datetime, licence_checked_at, licence_checked_by, vision_checked_at, vision_checked_by, home_address, saved_addresses, created_at)
     VALUES (
       ${user.id}, ${user.name}, ${user.email}, ${user.passwordHash ?? null}, ${user.role},
-      ${user.termsAcceptedAt ?? null}, ${user.licenceStatus ?? null},
+      ${user.termsAcceptedAt ?? null},
       ${user.theoryPassDate ?? null}, ${user.drivingTestDateTime ?? null},
       ${user.licenceCheckedAt ?? null}, ${user.licenceCheckedBy ?? null},
       ${user.visionCheckedAt ?? null}, ${user.visionCheckedBy ?? null},
@@ -172,7 +171,6 @@ const USER_COLUMNS: Record<string, string> = {
   passwordHash: "password_hash",
   role: "role",
   termsAcceptedAt: "terms_accepted_at",
-  licenceStatus: "licence_status",
   theoryPassDate: "theory_pass_date",
   drivingTestDateTime: "driving_test_datetime",
   licenceCheckedAt: "licence_checked_at",

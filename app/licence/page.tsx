@@ -32,7 +32,6 @@ function formatTestDateTime(value: string) {
 }
 
 export default function LicencePage() {
-  const [file, setFile] = useState("");
   const [message, setMessage] = useState("");
   const [pupil, setPupil] = useState<PupilRecord | null>(null);
   const [loading, setLoading] = useState(true);
@@ -161,13 +160,9 @@ export default function LicencePage() {
     <div>
       <div className="card">
         <h1>Licence details</h1>
-        <p>Upload a photo or scan of your provisional driving licence. In production this is stored securely (e.g. Vercel Blob / S3) and only your instructor can see it — do not email licence photos.</p>
-        <label>Licence photo / scan</label>
-        <input type="file" accept="image/*,.pdf" onChange={(e) => setFile(e.target.files?.[0]?.name || "")} />
-        {file && <p>Selected: {file}</p>}
-        <button type="button" onClick={() => setMessage(file ? "Licence uploaded (demo — file is not stored yet; wire Vercel Blob / S3 in production)." : "Please choose a file first.")}>Upload licence</button>
+        <p>Bring your provisional driving licence with you to your first lesson — Mark will check it in person. There is no need to upload a photo of it.</p>
         <h2>DVLA check code</h2>
-        <p>Your instructor may ask for a DVLA check code so they can check your licence details. Get one here:</p>
+        <p>Mark may ask you for a DVLA check code. The code lets him view your DVLA driving licence record online (for example, the categories you can drive and any penalty points). Get one here:</p>
         <p><a href="https://www.gov.uk/view-driving-licence" target="_blank" rel="noreferrer">Get your DVLA check code — gov.uk/view-driving-licence</a></p>
         <p className="muted">The check code is valid for 21 days. Share it only with your instructor.</p>
       </div>

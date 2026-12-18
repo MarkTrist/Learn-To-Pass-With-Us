@@ -17,7 +17,7 @@ export default function PrivacyPage() {
         <li>Your name and email address, and your password (stored securely, never shared).</li>
         <li>Your home address, and any pickup or drop-off addresses you add for lessons.</li>
         <li>Your lesson bookings, messages with your instructor, and your progress notes.</li>
-        <li>Your provisional licence details if you upload them, including any DVLA check code you share with your instructor.</li>
+        <li>Any DVLA check code you share with your instructor, so he can view your DVLA driving licence record.</li>
         <li>Your theory test pass date and your practical test date and time, if you add them.</li>
         <li>Whether your instructor has checked your licence details and your eyesight in person.</li>
       </ul>

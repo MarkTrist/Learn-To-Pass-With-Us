@@ -40,7 +40,6 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash TEXT,
   role TEXT NOT NULL CHECK (role IN ('pupil', 'instructor')),
   terms_accepted_at TIMESTAMPTZ,
-  licence_status TEXT,
   theory_pass_date TEXT,
   driving_test_datetime TEXT,
   licence_checked_at TIMESTAMPTZ,

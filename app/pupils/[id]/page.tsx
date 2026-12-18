@@ -27,7 +27,6 @@ interface PupilRecord {
   licenceCheckedBy?: string;
   visionCheckedAt?: string | null;
   visionCheckedBy?: string;
-  licenceStatus?: string;
   createdAt: string;
   archivedAt?: string | null;
 }
@@ -97,15 +96,6 @@ function entryKindLabel(kind: string): string {
     case "refund": return "Hours refunded";
     case "manual": return "Added by instructor";
     default: return kind;
-  }
-}
-
-function licenceStatusLabel(status: string): string {
-  switch (status) {
-    case "not-started": return "Licence photo not uploaded yet";
-    case "uploaded": return "Licence photo uploaded";
-    case "verified": return "Licence verified";
-    default: return status;
   }
 }
 
@@ -388,7 +378,6 @@ export default function PupilProfilePage() {
         {pupil.drivingTestDateTime && (
           <p>Practical test booked: <strong>{formatTestDateTime(pupil.drivingTestDateTime)}</strong></p>
         )}
-        {pupil.licenceStatus && <p>{licenceStatusLabel(pupil.licenceStatus)}</p>}
         <p>
           <label>
             <input

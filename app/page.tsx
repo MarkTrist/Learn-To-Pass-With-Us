@@ -32,7 +32,7 @@ export default function Home() {
         <h2>How it works</h2>
         <ol>
           <li>Sign up as a pupil and agree to the terms.</li>
-          <li>Upload your licence details and get your DVLA check code.</li>
+          <li>Get your DVLA check code, and bring your provisional licence to your first lesson.</li>
           <li>Book a lesson — pay by card with Stripe, or choose cash.</li>
           <li>Add the lesson to your calendar (Google, iCloud or Outlook).</li>
         </ol>

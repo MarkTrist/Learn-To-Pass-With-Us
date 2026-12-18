@@ -100,7 +100,6 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           email: user.email,
           role: "pupil" as const,
           termsAcceptedAt: null,
-          licenceStatus: "not-started" as const,
           createdAt: new Date().toISOString(),
         };
         await addUser(newPupil);
