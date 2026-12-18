@@ -82,6 +82,9 @@ export default function AddressInput({
           includedRegionCodes: ["gb"],
         });
         element.style.width = "100%";
+        // Show the existing address when editing (amend form).
+        const initial = inputRef.current.value;
+        if (initial) (element as unknown as { value?: string }).value = initial;
         if (placeholder) element.setAttribute("placeholder", placeholder);
         // Keep the typed text in sync too, so an address Google
         // doesn't suggest can still be entered by hand.

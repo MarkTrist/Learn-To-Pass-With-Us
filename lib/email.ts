@@ -80,7 +80,7 @@ export type LessonEmailKind = "booked" | "cancelled" | "amended" | "reminder";
 
 /** Send the lesson email for a booking event. Pupil always;
  * instructor too except for reminders. Best-effort. */
-export async function sendLessonEmails(kind: LessonEmailKind, lesson: Lesson): Promise<void> {
+export async function sendLessonEmails(kind: LessonEmailKind, lesson: Lesson, reason?: string): Promise<void> {
   const templateId = process.env.EMAILJS_TEMPLATE_LESSON;
   if (!templateId) return;
   const pupil = await getUserById(lesson.pupilId).catch(() => undefined);
@@ -108,7 +108,7 @@ export async function sendLessonEmails(kind: LessonEmailKind, lesson: Lesson): P
     cancelled: {
       subject: lesson.isTest ? "Your driving test booking has been cancelled" : "Your driving lesson has been cancelled",
       intro: `Your ${what} with Learn To Pass With Us has been cancelled:`,
-      extra: `Book another time at ${SITE_URL}/book`,
+      extra: `${reason ? `Reason given: ${reason} ` : ""}Book another time at ${SITE_URL}/book`,
     },
     amended: {
       subject: "Your driving lesson has been changed",
@@ -141,7 +141,7 @@ export async function sendLessonEmails(kind: LessonEmailKind, lesson: Lesson): P
       to_name: "Mark",
       subject: `${lesson.pupilName} ${verb} a ${what}`,
       intro: `${lesson.pupilName} has ${verb} a ${what}:`,
-      extra: `See your schedule at ${SITE_URL}/schedule`,
+      extra: `${kind === "cancelled" && reason ? `Reason given: ${reason} ` : ""}See your schedule at ${SITE_URL}/schedule`,
     });
   }
 }

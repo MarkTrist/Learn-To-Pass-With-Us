@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { addHourCredit, getHoursBalanceMinutes, getLessonById, getLessons, updateLesson } from "../../../lib/data";
-import { getAvailability } from "../../../lib/availability";
+import { addHourCredit, getBlockedTimes, getHoursBalanceMinutes, getLessonById, getLessons, updateLesson } from "../../../lib/data";
+import { blocksForDate, checkSlot, getWorkShifts, prepareTravelMinutes, shiftsForDate, toMinutes } from "../../../lib/availability";
 import { getPriceGbp, getRemainderPriceGbp } from "../../../lib/pricing";
 import { createBookedLesson, syncLessonToCalendar } from "../../../lib/bookings";
 import { deleteBookedLessonEvent, isBookedLessonsConfigured, updateBookedLessonEvent } from "../../../lib/google-calendar";
@@ -68,11 +68,12 @@ export async function POST(req: Request) {
  *   Marks a cash lesson as paid once the money is received. */
 export async function PATCH(req: Request) {
   const body = await req.json().catch(() => ({}));
-  const { id, date, startTime, durationMinutes, pickup, dropoff, status, paymentStatus } = body as {
+  const { id, date, startTime, durationMinutes, pickup, dropoff, status, paymentStatus, cancelReason } = body as {
     id?: string; date?: string; startTime?: string; durationMinutes?: number;
     pickup?: string; dropoff?: string; status?: "cancelled" | "booked" | "completed";
-    paymentStatus?: "paid";
+    paymentStatus?: "paid"; cancelReason?: string;
   };
+  const reason = typeof cancelReason === "string" ? cancelReason.trim().slice(0, 500) : "";
   if (!id) return NextResponse.json({ error: "Lesson id is required." }, { status: 400 });
   const existing = await getLessonById(id);
   if (!existing) return NextResponse.json({ error: "Lesson not found." }, { status: 404 });
@@ -110,13 +111,31 @@ export async function PATCH(req: Request) {
     const newDuration = durationMinutes || existing.durationMinutes;
     const newPickup = pickup || existing.pickup;
     const newDropoff = dropoff || existing.dropoff || existing.pickup;
-    const slots = await getAvailability(14, {
+    // Re-validate with checkSlot directly so address-only amends
+    // and lessons beyond the 14-day booking window are checked
+    // too: live travel to/from neighbouring lessons, gaps, shift
+    // and block buffers. On failure nothing has changed yet.
+    const [allLessons, shifts, blocks] = await Promise.all([
+      getLessons(), getWorkShifts(newDate, newDate), getBlockedTimes(),
+    ]);
+    const opts = {
       durationMinutes: newDuration, pickup: newPickup, dropoff: newDropoff,
       pupilId: existing.pupilId, excludeLessonId: id,
-    });
-    const slot = slots.find((s) => s.date === newDate && s.startTime === newStart);
-    if (!slot || !slot.available) {
-      return NextResponse.json({ error: slot?.reason ? `That amended time is not available: ${slot.reason}.` : "That amended time is not available." }, { status: 409 });
+    };
+    const travelMinutes = await prepareTravelMinutes(opts, allLessons);
+    const dayLessons = allLessons.filter(
+      (l) => l.date === newDate && l.status === "booked" && l.id !== id,
+    );
+    const check = checkSlot(
+      toMinutes(newStart), newDuration, dayLessons,
+      shiftsForDate(newDate, shifts), { ...opts, travelMinutes },
+      blocksForDate(newDate, blocks),
+    );
+    if (!check.available) {
+      return NextResponse.json(
+        { error: `That change does not fit: ${check.reason || "not available"}. Your booking is unchanged.` },
+        { status: 409 },
+      );
     }
   }
   // Banked hours: a lesson using hours drew minutes from the
@@ -202,7 +221,7 @@ export async function PATCH(req: Request) {
 
   // Cancellation / amendment emails, best-effort.
   if (status === "cancelled" && existing.status !== "cancelled") {
-    await sendLessonEmails("cancelled", updated).catch(() => undefined);
+    await sendLessonEmails("cancelled", updated, reason || undefined).catch(() => undefined);
   } else if (date || startTime || durationMinutes || pickup || dropoff) {
     await sendLessonEmails("amended", updated).catch(() => undefined);
   }

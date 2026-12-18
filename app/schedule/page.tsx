@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { BlockedTime, Lesson } from "../../lib/types";
 import { formatDateShort } from "../../lib/calendar";
 import AddToCalendar from "../../components/AddToCalendar";
+import LessonActions from "../../components/LessonActions";
 import {
   readSession,
   SESSION_CHANGED_EVENT,
@@ -197,31 +198,11 @@ export default function SchedulePage() {
       {!loading && !loadError && upcoming.map((lesson) => (
         <div key={lesson.id} className="card">
           <h2>{formatDateShort(lesson.date)} at {lesson.startTime} — {lesson.isTest ? "Driving test — 3 hours blocked" : `${lesson.durationMinutes} minutes`}</h2>
-          <p>Pupil: {lesson.pupilName} · Pickup: {lesson.pickup}</p>
+          <p>Pupil: {lesson.pupilName} · Pickup: {lesson.pickup}{lesson.dropoff ? ` · Drop-off: ${lesson.dropoff}` : ""}</p>
           <p>{lesson.ownCar ? "Pupil's own car · " : ""}Payment: {lesson.paymentMethod === "free" ? "Free — no payment" : lesson.paymentMethod === "block" ? (lesson.priceGbp > 0 ? `Part block hours · £${lesson.priceGbp} ${lesson.paymentStatus === "paid" ? "paid" : "cash due on the day"}` : "Booked against a block of lessons") : `${lesson.paymentMethod === "cash" ? "Cash due on the day" : "Paid by card"} · £${lesson.priceGbp}`}</p>
           {lesson.notes && <p className="muted">{lesson.notes}</p>}
           <AddToCalendar lesson={lesson} />
-          {amendingId === lesson.id ? (
-            <p style={{ marginTop: 12 }}>
-              <label>New date <input type="date" value={amendDate} onChange={(e) => setAmendDate(e.target.value)} /></label>{" "}
-              <label>New time <input type="time" value={amendTime} onChange={(e) => setAmendTime(e.target.value)} /></label>{" "}
-              <button type="button" className="secondary" onClick={() => saveAmend(lesson.id)}>Save new time</button>{" "}
-              <button type="button" onClick={() => setAmendingId(null)}>Cancel</button>
-            </p>
-          ) : (
-            <p style={{ marginTop: 12 }}>
-              <button type="button" className="secondary" onClick={() => startAmend(lesson)}>Amend</button>{" "}
-              <button type="button" className="danger" onClick={() => cancel(lesson.id)}>Cancel lesson</button>
-              {session?.role === "instructor" && (
-                <>
-                  {" "}<button type="button" onClick={() => markDone(lesson.id)}>Lesson done</button>
-                  {(lesson.paymentMethod === "cash" || lesson.paymentMethod === "block") && lesson.paymentStatus === "cash-due" && (
-                    <>{" "}<button type="button" className="secondary" onClick={() => cashReceived(lesson.id)}>Cash received</button></>
-                  )}
-                </>
-              )}
-            </p>
-          )}
+          <LessonActions lesson={lesson} session={session} onLessons={setLessons} onMessage={setMessage} showInstructorActions />
         </div>
       ))}
       {isInstructor && (

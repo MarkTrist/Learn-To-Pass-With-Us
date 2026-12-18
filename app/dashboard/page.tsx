@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { Lesson } from "../../lib/types";
 import { formatDateShort } from "../../lib/calendar";
 import AddToCalendar from "../../components/AddToCalendar";
+import LessonActions from "../../components/LessonActions";
 import {
   readSession,
   SESSION_CHANGED_EVENT,
@@ -111,26 +112,8 @@ export default function DashboardPage() {
           <AddToCalendar lesson={lesson} />
           {lesson.status === "completed" ? (
             <p style={{ marginTop: 12 }} className="muted">Done — this lesson counts towards the pupil&apos;s hours done.</p>
-          ) : amendingId === lesson.id ? (
-            <p style={{ marginTop: 12 }}>
-              <label>New date <input type="date" value={amendDate} onChange={(e) => setAmendDate(e.target.value)} /></label>{" "}
-              <label>New time <input type="time" value={amendTime} onChange={(e) => setAmendTime(e.target.value)} /></label>{" "}
-              <button type="button" className="secondary" onClick={() => saveAmend(lesson.id)}>Save new time</button>{" "}
-              <button type="button" onClick={() => setAmendingId(null)}>Cancel</button>
-            </p>
           ) : (
-            <p style={{ marginTop: 12 }}>
-              <button type="button" className="secondary" onClick={() => startAmend(lesson)}>Amend</button>{" "}
-              <button type="button" className="danger" onClick={() => cancel(lesson.id)}>Cancel lesson</button>
-              {session?.role === "instructor" && (
-                <>
-                  {" "}<button type="button" onClick={() => markDone(lesson.id)}>Lesson done</button>
-                  {(lesson.paymentMethod === "cash" || lesson.paymentMethod === "block") && lesson.paymentStatus === "cash-due" && (
-                    <>{" "}<button type="button" className="secondary" onClick={() => cashReceived(lesson.id)}>Cash received</button></>
-                  )}
-                </>
-              )}
-            </p>
+            <LessonActions lesson={lesson} session={session} onLessons={setLessons} onMessage={setMessage} showInstructorActions />
           )}
         </div>
       ))}
