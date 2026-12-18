@@ -59,6 +59,28 @@ const JUNCTION_TYPES = [
 ];
 
 const DIFFICULTIES = ["All routes", "Easy", "Moderate", "Challenging"];
+
+// Area groups (Dec 2026): 15 route cards made the page very long,
+// so routes sit under a handful of area cards. Tap an area to open
+// its routes (e.g. Chichester -> east, Fishbourne, Lavant).
+// Matching is by keywords in area/name so new routes Mark adds land
+// in a sensible group; anything unmatched goes to "More areas".
+const AREA_GROUPS: { id: string; title: string; blurb: string; match: string[] }[] = [
+  { id: "chichester", title: "Chichester", blurb: "East, Fishbourne & west, Lavant & north", match: ["chichester", "fishbourne", "lavant"] },
+  { id: "tangmere-a27", title: "Tangmere & A27", blurb: "Test centre area and the slip roads", match: ["tangmere", "a27", "a285", "nyton", "britten"] },
+  { id: "bognor", title: "Bognor & villages", blurb: "Bognor, Barnham, Yapton, Walberton, Fontwell", match: ["bognor", "barnham", "yapton", "walberton", "fontwell"] },
+  { id: "coast", title: "Coast — Selsey & Witterings", blurb: "Selsey, the Witterings, Bosham & Emsworth", match: ["selsey", "wittering", "bosham", "emsworth"] },
+  { id: "arundel-north", title: "Arundel & north", blurb: "Arundel hill starts and the A286", match: ["arundel", "a286", "midhurst"] },
+];
+
+function groupFor(route: Route): string {
+  const hay = `${route.area} ${route.name}`.toLowerCase();
+  // Tangmere/A27 keywords win over generic Chichester mentions.
+  for (const g of [...AREA_GROUPS].sort((a, b) => (a.id === "chichester" ? 1 : 0) - (b.id === "chichester" ? 1 : 0))) {
+    if (g.match.some((m) => hay.includes(m))) return g.id;
+  }
+  return "more";
+}
 const EMPTY_ROUTE = {
   name: "",
   difficulty: "Easy",
@@ -79,6 +101,7 @@ export default function RoutesPage() {
   const [search, setSearch] = useState("");
   const [difficulty, setDifficulty] = useState("All routes");
   const [selectedId, setSelectedId] = useState("");
+  const [openGroups, setOpenGroups] = useState<string[]>(["chichester"]);
   const [message, setMessage] = useState("");
 
   // Instructor route form (add + amend share it).
@@ -150,6 +173,18 @@ export default function RoutesPage() {
         .includes(q);
     });
   }, [routes, search, difficulty]);
+
+  const filtering = Boolean(search.trim()) || difficulty !== "All routes";
+  const grouped = useMemo(() => {
+    const groups = AREA_GROUPS.map((g) => ({
+      ...g,
+      routes: visibleRoutes.filter((r) => groupFor(r) === g.id),
+      total: routes.filter((r) => groupFor(r) === g.id).length,
+    }));
+    const more = visibleRoutes.filter((r) => groupFor(r) === "more");
+    if (more.length) groups.push({ id: "more", title: "More areas", blurb: "Other practice loops", match: [], routes: more, total: more.length });
+    return groups.filter((g) => g.total > 0);
+  }, [visibleRoutes, routes]);
 
   const selected = routes.find((r) => r.id === selectedId) || visibleRoutes[0];
   const mapQuery = selected ? selected.startPoint || selected.area || selected.name : "";
@@ -471,60 +506,100 @@ export default function RoutesPage() {
           filters above.
         </p>
       ) : (
-        <div className="grid">
-          {visibleRoutes.map((route) => (
-            <div
-              key={route.id}
-              className="card"
-              style={selected?.id === route.id ? { outline: "2px solid var(--teal)" } : undefined}
-            >
-              <h3 style={{ marginTop: 0 }}>{route.name}</h3>
-              <p className="muted">
-                {route.difficulty}
-                {route.durationLabel ? ` · ${route.durationLabel}` : ""}
-                {route.distanceLabel ? ` · ${route.distanceLabel}` : ""}
-                {route.area ? ` · ${route.area}` : ""}
-              </p>
-              {route.skills && <p><strong>Skills:</strong> {route.skills}</p>}
-              {route.notes && <p>{route.notes}</p>}
-              <p>
-                <button type="button" onClick={() => setSelectedId(route.id)}>
-                  {selected?.id === route.id ? "Showing on map" : "Show on map"}
+        <div>
+          <p className="muted">Tap an area to see its routes.</p>
+          {grouped.map((group) => {
+            const open = filtering ? group.routes.length > 0 : openGroups.includes(group.id);
+            return (
+              <div key={group.id} className="card" style={{ padding: "0.75rem 1rem" }}>
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  onClick={() =>
+                    setOpenGroups((prev) =>
+                      prev.includes(group.id) ? prev.filter((x) => x !== group.id) : [...prev, group.id],
+                    )
+                  }
+                  style={{ width: "100%", textAlign: "left", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem" }}
+                >
+                  <span>
+                    <strong>{group.title}</strong>
+                    <span className="muted"> — {group.blurb}</span>
+                  </span>
+                  <span>
+                    {filtering ? `${group.routes.length} of ${group.total}` : group.total}{" "}
+                    {group.total === 1 ? "route" : "routes"} {open ? "▾" : "▸"}
+                  </span>
                 </button>
-              </p>
-              {isInstructor && (
-                <p>
-                  <button
-                    type="button"
-                    className="secondary"
-                    onClick={() => {
-                      setEditingRouteId(route.id);
-                      setRouteForm({
-                        name: route.name,
-                        difficulty: route.difficulty,
-                        area: route.area,
-                        durationLabel: route.durationLabel,
-                        distanceLabel: route.distanceLabel,
-                        skills: route.skills,
-                        notes: route.notes,
-                        startPoint: route.startPoint,
-                      });
-                    }}
-                  >
-                    Amend
-                  </button>{" "}
-                  <button type="button" className="danger" onClick={() => deleteRoute(route)}>
-                    Delete
-                  </button>
-                </p>
-              )}
-            </div>
-          ))}
+                {open && group.routes.length === 0 && (
+                  <p className="muted">No routes here match your filters.</p>
+                )}
+                {open && (
+                  <div className="grid" style={{ marginTop: "0.75rem" }}>
+                    {group.routes.map((route) => (
+                      <div
+                        key={route.id}
+                        className="card"
+                        style={selected?.id === route.id ? { outline: "2px solid var(--teal)", margin: 0 } : { margin: 0 }}
+                      >
+                        <h3 style={{ marginTop: 0 }}>{route.name}</h3>
+                        <p className="muted">
+                          {route.difficulty}
+                          {route.durationLabel ? ` · ${route.durationLabel}` : ""}
+                          {route.distanceLabel ? ` · ${route.distanceLabel}` : ""}
+                          {route.area ? ` · ${route.area}` : ""}
+                        </p>
+                        {route.skills && <p><strong>Skills:</strong> {route.skills}</p>}
+                        {route.notes && <p>{route.notes}</p>}
+                        <p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedId(route.id);
+                              document.getElementById("route-map")?.scrollIntoView({ behavior: "smooth" });
+                            }}
+                          >
+                            {selected?.id === route.id ? "Showing on map" : "Show on map"}
+                          </button>
+                        </p>
+                        {isInstructor && (
+                          <p>
+                            <button
+                              type="button"
+                              className="secondary"
+                              onClick={() => {
+                                setEditingRouteId(route.id);
+                                setRouteForm({
+                                  name: route.name,
+                                  difficulty: route.difficulty,
+                                  area: route.area,
+                                  durationLabel: route.durationLabel,
+                                  distanceLabel: route.distanceLabel,
+                                  skills: route.skills,
+                                  notes: route.notes,
+                                  startPoint: route.startPoint,
+                                });
+                              }}
+                            >
+                              Amend
+                            </button>{" "}
+                            <button type="button" className="danger" onClick={() => deleteRoute(route)}>
+                              Delete
+                            </button>
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
 
       {selected && (
-        <div className="card">
+        <div className="card" id="route-map">
           <h3 style={{ marginTop: 0 }}>{selected.name} on the map</h3>
           <p className="muted">
             {selected.difficulty}
