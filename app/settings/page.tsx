@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import AddressInput from "../../components/AddressInput";
 import PasskeySettings from "../../components/PasskeySettings";
+import NotificationsButton from "../../components/NotificationsButton";
+import SlotAlertsToggle from "../../components/SlotAlertsToggle";
 import type { InstructorStatus } from "../../lib/types";
 import {
   clearSession,
@@ -315,6 +317,12 @@ export default function SettingsPage() {
       )}
 
       </div>
+      {session?.role === "pupil" && (
+        <>
+          <NotificationsButton />
+          <SlotAlertsToggle />
+        </>
+      )}
       <PasskeySettings />
       <div className="card">
       <h2>Delete account</h2>

@@ -125,7 +125,8 @@ export default function NotificationsButton() {
       {(state === "ready" || state === "busy") && (
         <>
           <p className="muted" style={{ margin: "6px 0" }}>
-            Get a ping on this device for bookings, cancellations, changes and lesson reminders.
+            Get a ping on this device for bookings, cancellations, changes and lesson reminders —
+            and be first to hear when a slot opens up.
           </p>
           <button type="button" onClick={enable} disabled={state === "busy"}>
             {state === "busy" ? "Turning on…" : "Enable notifications"}

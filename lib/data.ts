@@ -50,6 +50,7 @@ function rowToUser(r: Record<string, unknown>): User {
     visionCheckedBy: (r.vision_checked_by as string) || undefined,
     homeAddress: (r.home_address as string) || undefined,
     archivedAt: toIso(r.archived_at),
+    slotAlerts: Boolean(r.slot_alerts),
     savedAddresses: (r.saved_addresses as User["savedAddresses"]) ?? [],
     createdAt: toIso(r.created_at) || new Date().toISOString(),
   };
@@ -180,6 +181,7 @@ const USER_COLUMNS: Record<string, string> = {
   visionCheckedBy: "vision_checked_by",
   homeAddress: "home_address",
   archivedAt: "archived_at",
+  slotAlerts: "slot_alerts",
   savedAddresses: "saved_addresses",
 };
 

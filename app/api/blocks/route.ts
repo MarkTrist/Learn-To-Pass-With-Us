@@ -7,6 +7,7 @@ import {
 } from "../../../lib/data";
 import { BLOCK_BUFFER_MINUTES, toMinutes } from "../../../lib/availability";
 import type { BlockedTime } from "../../../lib/types";
+import { notifyRemovedBlockSlotOpened } from "../../../lib/slot-alerts";
 
 /**
  * Blocked-out time — holiday, appointments, days off.
@@ -117,9 +118,13 @@ export async function DELETE(req: Request) {
   if (!id) {
     return NextResponse.json({ error: "Which block should be removed?" }, { status: 400 });
   }
+  const block = (await getBlockedTimes()).find((b) => b.id === id);
   const removed = await deleteBlockedTime(id);
-  if (!removed) {
+  if (!removed || !block) {
     return NextResponse.json({ error: "That block was not found." }, { status: 404 });
   }
+  // Slot alerts: opted-in pupils hear about the earliest slot
+  // this frees (after deletion, so availability is current).
+  await notifyRemovedBlockSlotOpened(block).catch(() => undefined);
   return NextResponse.json({ removed: true });
 }

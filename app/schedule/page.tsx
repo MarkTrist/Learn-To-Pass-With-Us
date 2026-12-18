@@ -6,6 +6,7 @@ import { formatDateShort } from "../../lib/calendar";
 import AddToCalendar from "../../components/AddToCalendar";
 import LessonActions from "../../components/LessonActions";
 import NotificationsButton from "../../components/NotificationsButton";
+import SlotAlertsToggle from "../../components/SlotAlertsToggle";
 import { PasskeyPrompt } from "../../components/PasskeySettings";
 import {
   readSession,
@@ -193,6 +194,7 @@ export default function SchedulePage() {
     <div>
       <h1>Schedule</h1>
       <NotificationsButton />
+      <SlotAlertsToggle />
       <PasskeyPrompt />
       <p className="muted">Booked lessons, in date order. Instructors see all pupils; pupils see their own lessons.</p>
       {message && <p>{message}</p>}

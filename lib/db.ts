@@ -213,6 +213,19 @@ CREATE TABLE IF NOT EXISTS passkeys (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS passkeys_user_idx ON passkeys (user_id);
+-- Slot alerts (Dec 2026): pupil opt-in + a log enforcing
+-- max 3 alerts/pupil/day and never the same slot twice.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS slot_alerts BOOLEAN NOT NULL DEFAULT FALSE;
+CREATE TABLE IF NOT EXISTS slot_alert_log (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  slot_key TEXT NOT NULL,
+  sent_on TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (user_id, slot_key)
+);
+CREATE INDEX IF NOT EXISTS slot_alert_log_user_day_idx ON slot_alert_log (user_id, sent_on);
+
 CREATE TABLE IF NOT EXISTS webauthn_challenges (
   id TEXT PRIMARY KEY,
   user_id TEXT,

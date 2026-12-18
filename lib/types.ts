@@ -52,6 +52,9 @@ export interface User {
    * null when they are active. Archived pupils are hidden from the
    * pupil list, pricing and other instructor views by default. */
   archivedAt?: string | null;
+  /** Pupils only: opted in to "alert me when slots open up"
+   * push notifications (see lib/slot-alerts.ts). */
+  slotAlerts?: boolean;
   /** Alternative pickup / drop-off addresses, e.g. home, college, work. */
   savedAddresses?: SavedAddress[];
   createdAt: string;

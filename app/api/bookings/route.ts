@@ -7,6 +7,7 @@ import { deleteBookedLessonEvent, isBookedLessonsConfigured, updateBookedLessonE
 import type { Lesson } from "../../../lib/types";
 import { sendLessonEmails } from "../../../lib/email";
 import { sendLessonPush } from "../../../lib/push";
+import { notifyCancelledLessonSlotOpened } from "../../../lib/slot-alerts";
 
 /** Lessons the dashboard and schedule show: booked and completed.
  * Cancelled lessons are hidden everywhere (they are still in the
@@ -224,6 +225,9 @@ export async function PATCH(req: Request) {
   if (status === "cancelled" && existing.status !== "cancelled") {
     await sendLessonEmails("cancelled", updated, reason || undefined).catch(() => undefined);
     await sendLessonPush("cancelled", updated, reason || undefined).catch(() => undefined);
+    // Slot alerts: opted-in pupils are first to hear the freed
+    // slot opened (push only, capped/deduped in lib/slot-alerts.ts).
+    await notifyCancelledLessonSlotOpened(updated).catch(() => undefined);
   } else if (date || startTime || durationMinutes || pickup || dropoff) {
     await sendLessonEmails("amended", updated).catch(() => undefined);
     await sendLessonPush("amended", updated).catch(() => undefined);
