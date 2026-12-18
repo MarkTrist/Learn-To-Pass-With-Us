@@ -1,0 +1,33 @@
+name: Temp replace
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  replace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Replace repo contents from zip
+        run: |
+          set -euo pipefail
+          ZIP="learn-to-pass-with-us-code.zip"
+          test -f "$ZIP"
+          rm -rf /tmp/extract /tmp/newroot
+          mkdir -p /tmp/extract /tmp/newroot
+          unzip -q "$ZIP" -d /tmp/extract
+          PKG="$(find /tmp/extract -name package.json -not -path '*/node_modules/*' -printf '%d %p\n' | sort -n | head -n 1 | cut -d' ' -f2-)"
+          test -n "$PKG"
+          SRC="$(dirname "$PKG")"
+          echo "Source root: $SRC"
+          cp -a "$SRC"/. /tmp/newroot/
+          rm -rf /tmp/newroot/__MACOSX /tmp/newroot/.DS_Store
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a /tmp/newroot/. .
+          rm -f "$ZIP" .github/workflows/temp-replace.yml
+          rmdir .github/workflows .github 2>/dev/null || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          git commit -m "Deploy Learn To Pass With Us licence upload removal"
+          git push
