@@ -13,7 +13,8 @@ export function GoogleG() {
   );
 }
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { startAuthentication, browserSupportsWebAuthn } from "@simplewebauthn/browser";
 import Link from "next/link";
 import { signIn } from "next-auth/react";
 import { writeSession } from "../lib/client-session";
@@ -139,6 +140,22 @@ export function LoginForm({ role }: { role: Role }) {
   const [showPassword, setShowPassword] = useState(false);
   const [message, setMessage] = useState("");
   const [wrongRole, setWrongRole] = useState(false);
+  const [passkeySupported, setPasskeySupported] = useState(false);
+  useEffect(() => { setPasskeySupported(browserSupportsWebAuthn()); }, []);
+  async function passkeyLogin() {
+    setMessage(""); setWrongRole(false);
+    try {
+      const res = await fetch("/api/passkeys/login/options", { method: "POST" });
+      const data = await res.json();
+      const response = await startAuthentication(data.options);
+      const v = await fetch("/api/passkeys/login/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ challengeId: data.challengeId, response }) });
+      const vd = await v.json();
+      if (!v.ok) { setMessage(vd.error || "Fingerprint login didn't work — log in normally instead."); return; }
+      if (vd.user?.role && vd.user.role !== role) { setWrongRole(true); setMessage(`That fingerprint belongs to a ${vd.user.role} account.`); return; }
+      writeSession(vd.user);
+      window.location.href = "/schedule";
+    } catch { setMessage("Fingerprint login was cancelled or isn't set up yet — log in normally, then set it up in Settings."); }
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -180,9 +197,11 @@ export function LoginForm({ role }: { role: Role }) {
         <button type="submit">Log in</button>
       </form>
       <p>
-        <button type="button" className="secondary" onClick={() => setMessage("Biometric / passkey sign-in is a placeholder here. Wire it with WebAuthn (see lib/auth.ts) — your fingerprint or face never leaves your device.")}>
-          Sign in with biometrics / passkey
-        </button>
+        {passkeySupported && (
+          <button type="button" className="secondary" onClick={passkeyLogin}>
+            Log in with fingerprint / face
+          </button>
+        )}
       </p>
       <p>
         <button type="button" className="secondary" onClick={() => googleSignIn(setMessage)}>
