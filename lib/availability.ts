@@ -266,9 +266,9 @@ export function checkSlot(
     // This lesson after an existing one.
     if (start >= lEnd) {
       const travel = travelBetween(opts, l.dropoff || l.pickup, opts.pickup || "");
-      if (travel > MAX_TRAVEL_MINUTES) {
-        return { available: false, reason: `Travel time over ${MAX_TRAVEL_MINUTES} min from previous lesson` };
-      }
+      // Travel over MAX_TRAVEL_MINUTES only blocks slots where the
+      // drive does not fit in the gap (gapNeeded below) — a slot
+      // hours later must stay bookable (Yapton -> Selsey, Dec 2026).
       const gapNeeded = Math.max(needed, travel);
       if (start - lEnd < gapNeeded) {
         return {
@@ -280,9 +280,7 @@ export function checkSlot(
     // This lesson before an existing one.
     if (end <= lStart) {
       const travel = travelBetween(opts, opts.dropoff || opts.pickup || "", l.pickup);
-      if (travel > MAX_TRAVEL_MINUTES) {
-        return { available: false, reason: `Travel time over ${MAX_TRAVEL_MINUTES} min to next lesson` };
-      }
+      // As above: only the gap matters, not an absolute travel cap.
       const gapNeeded = Math.max(needed, travel);
       if (lStart - end < gapNeeded) {
         return {
