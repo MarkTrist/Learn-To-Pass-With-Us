@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import JunctionMap from "../../components/JunctionMap";
 import {
   readSession,
   SESSION_CHANGED_EVENT,
@@ -43,7 +44,19 @@ type Junction = {
   name: string;
   notes: string;
   status: "to_practise" | "mastered";
+  lat: number | null;
+  lng: number | null;
+  junctionType: string;
 };
+
+const JUNCTION_TYPES = [
+  "Roundabout",
+  "Crossroads",
+  "T-junction",
+  "Traffic lights",
+  "One-way system",
+  "Other",
+];
 
 const DIFFICULTIES = ["All routes", "Easy", "Moderate", "Challenging"];
 const EMPTY_ROUTE = {
@@ -75,7 +88,15 @@ export default function RoutesPage() {
 
   // Pupil junctions.
   const [junctionFilter, setJunctionFilter] = useState("All");
-  const [junctionForm, setJunctionForm] = useState({ name: "", notes: "" });
+  const [junctionForm, setJunctionForm] = useState({
+    name: "",
+    notes: "",
+    junctionType: "Roundabout",
+    lat: null as number | null,
+    lng: null as number | null,
+  });
+  const [selectedJunctionId, setSelectedJunctionId] = useState("");
+  const [mapAvailable, setMapAvailable] = useState(true);
   const [editingJunctionId, setEditingJunctionId] = useState("");
   const [savingJunction, setSavingJunction] = useState(false);
 
@@ -210,7 +231,7 @@ export default function RoutesPage() {
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || "Junction could not be saved.");
       setMessage(editingJunctionId ? "Junction amended." : "Junction saved — one to practise.");
-      setJunctionForm({ name: "", notes: "" });
+      setJunctionForm({ name: "", notes: "", junctionType: "Roundabout", lat: null, lng: null });
       setEditingJunctionId("");
       await load();
     } catch (err) {
@@ -254,7 +275,7 @@ export default function RoutesPage() {
       if (!r.ok) throw new Error(d.error || "Junction could not be deleted.");
       setMessage("Junction deleted.");
       if (editingJunctionId === junction.id) {
-        setJunctionForm({ name: "", notes: "" });
+        setJunctionForm({ name: "", notes: "", junctionType: "Roundabout", lat: null, lng: null });
         setEditingJunctionId("");
       }
       await load();
@@ -278,13 +299,27 @@ export default function RoutesPage() {
 
   return (
     <div>
-      <h1>Routes</h1>
+      <h1>Know the roads. Own your test.</h1>
       <p className="muted">
         Practice loops around the Chichester test area.{" "}
         <strong>Practice loops, not official test routes</strong> — examiners
         vary their routes, so use these to build the skills, not to memorise
         a route.
       </p>
+      <div className="grid">
+        <div className="card">
+          <h3 style={{ marginTop: 0 }}>{routes.length}</h3>
+          <p className="muted">Local practice {routes.length === 1 ? "route" : "routes"}</p>
+        </div>
+        <div className="card">
+          <h3 style={{ marginTop: 0 }}>{junctionCounts.toPractise}</h3>
+          <p className="muted">{junctionCounts.toPractise === 1 ? "Junction" : "Junctions"} to practise</p>
+        </div>
+        <div className="card">
+          <h3 style={{ marginTop: 0 }}>{junctionCounts.mastered}</h3>
+          <p className="muted">{junctionCounts.mastered === 1 ? "Junction" : "Junctions"} mastered</p>
+        </div>
+      </div>
       {message && <p className="card" role="status">{message}</p>}
       {loadError && <p className="card">{loadError}</p>}
 
@@ -294,7 +329,7 @@ export default function RoutesPage() {
           Search
           <input
             type="search"
-            placeholder="Search Chichester routes..."
+            placeholder="Search routes or skills… e.g. roundabouts"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -311,6 +346,20 @@ export default function RoutesPage() {
           {visibleRoutes.length} {visibleRoutes.length === 1 ? "route" : "routes"} showing
           {routes.length !== visibleRoutes.length ? ` of ${routes.length}` : ""}.
         </p>
+        {(search || difficulty !== "All routes") && (
+          <p>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                setSearch("");
+                setDifficulty("All routes");
+              }}
+            >
+              Clear filters
+            </button>
+          </p>
+        )}
         {isInstructor && !routeForm && (
           <button
             type="button"
@@ -418,7 +467,8 @@ export default function RoutesPage() {
         <p className="card">Loading routes…</p>
       ) : visibleRoutes.length === 0 ? (
         <p className="card">
-          No routes match that search. Try a different word or difficulty.
+          No routes match that search. Try a different skill, or clear your
+          filters above.
         </p>
       ) : (
         <div className="grid">
@@ -516,32 +566,87 @@ export default function RoutesPage() {
         <>
           <h2>My junctions</h2>
           <p className="muted">
-            Save the junctions you find tricky, practise them on your loops,
-            and mark them mastered when you have them sorted.{" "}
+            Tricky today, confident tomorrow. Click the map to drop a pin on
+            a junction that catches you out, save it, practise it on your
+            loops, and mark it mastered when you have it sorted. Amber pins
+            are to practise, green pins are mastered.{" "}
             {junctionCounts.all} saved · {junctionCounts.toPractise} to
             practise · {junctionCounts.mastered} mastered.
           </p>
+          {mapAvailable ? (
+            <div className="card">
+              <JunctionMap
+                pins={junctions}
+                draftPin={
+                  junctionForm.lat !== null && junctionForm.lng !== null
+                    ? { lat: junctionForm.lat, lng: junctionForm.lng }
+                    : null
+                }
+                selectedId={selectedJunctionId}
+                onMapClick={(lat, lng) =>
+                  setJunctionForm((f) => ({ ...f, lat, lng }))
+                }
+                onPinClick={(id) => setSelectedJunctionId(id)}
+                onUnavailable={() => setMapAvailable(false)}
+              />
+              <p className="muted">
+                {junctionForm.lat !== null
+                  ? "Pin dropped — name the junction below and save it. Click the map again to move the pin."
+                  : "Click the map to drop a pin on a tricky junction."}
+              </p>
+            </div>
+          ) : (
+            <p className="card">
+              The map could not load, so add junctions with the form below —
+              everything else still works.
+            </p>
+          )}
           <div className="card">
             <h3 style={{ marginTop: 0 }}>
-              {editingJunctionId ? "Amend junction" : "Add a tricky junction"}
+              {editingJunctionId ? "Amend junction" : "Mark a tricky junction"}
             </h3>
             <label>
-              Junction
+              Junction name
               <input
                 value={junctionForm.name}
                 onChange={(e) => setJunctionForm({ ...junctionForm, name: e.target.value })}
-                placeholder="e.g. A27 / Fishbourne roundabout"
+                placeholder="e.g. Fishbourne roundabout"
               />
             </label>
             <label>
-              Notes (optional)
+              Junction type
+              <select
+                value={junctionForm.junctionType}
+                onChange={(e) =>
+                  setJunctionForm({ ...junctionForm, junctionType: e.target.value })
+                }
+              >
+                {JUNCTION_TYPES.map((t) => (
+                  <option key={t} value={t}>{t}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              What makes this junction tricky? (optional)
               <textarea
                 rows={3}
                 value={junctionForm.notes}
                 onChange={(e) => setJunctionForm({ ...junctionForm, notes: e.target.value })}
-                placeholder="What makes it tricky? What will you do differently?"
+                placeholder="What catches you out? What will you do differently?"
               />
             </label>
+            {junctionForm.lat !== null && junctionForm.lng !== null && (
+              <p className="muted">
+                Pin at {junctionForm.lat.toFixed(5)}, {junctionForm.lng.toFixed(5)}.{" "}
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => setJunctionForm({ ...junctionForm, lat: null, lng: null })}
+                >
+                  Remove pin
+                </button>
+              </p>
+            )}
             <p>
               <button type="button" onClick={saveJunction} disabled={savingJunction}>
                 {savingJunction
@@ -555,7 +660,7 @@ export default function RoutesPage() {
                   type="button"
                   className="secondary"
                   onClick={() => {
-                    setJunctionForm({ name: "", notes: "" });
+                    setJunctionForm({ name: "", notes: "", junctionType: "Roundabout", lat: null, lng: null });
                     setEditingJunctionId("");
                   }}
                 >
@@ -576,15 +681,26 @@ export default function RoutesPage() {
           {visibleJunctions.length === 0 ? (
             <p className="card">
               {junctions.length === 0
-                ? "No junctions saved yet — add the first one that catches you out."
+                ? "Drop your first pin — mark a junction on the map and it will appear here, ready for your next practice drive."
                 : "Nothing under that filter yet."}
             </p>
           ) : (
             visibleJunctions.map((junction) => (
-              <div key={junction.id} className="card">
+              <div
+                key={junction.id}
+                className="card"
+                style={
+                  selectedJunctionId === junction.id
+                    ? { outline: "2px solid var(--teal)" }
+                    : undefined
+                }
+                onClick={() => setSelectedJunctionId(junction.id)}
+              >
                 <h3 style={{ marginTop: 0 }}>{junction.name}</h3>
                 <p className="muted">
+                  {junction.junctionType ? `${junction.junctionType} · ` : ""}
                   {junction.status === "mastered" ? "Mastered" : "To practise"}
+                  {junction.lat !== null ? " · pinned on map" : ""}
                 </p>
                 {junction.notes && <p>{junction.notes}</p>}
                 <p>
@@ -606,7 +722,13 @@ export default function RoutesPage() {
                     className="secondary"
                     onClick={() => {
                       setEditingJunctionId(junction.id);
-                      setJunctionForm({ name: junction.name, notes: junction.notes });
+                      setJunctionForm({
+                        name: junction.name,
+                        notes: junction.notes,
+                        junctionType: junction.junctionType || "Roundabout",
+                        lat: junction.lat,
+                        lng: junction.lng,
+                      });
                     }}
                   >
                     Amend
@@ -622,29 +744,57 @@ export default function RoutesPage() {
       )}
 
       <h2>Practice guide</h2>
+      <p className="muted">
+        Practice with purpose — a calmer way to prepare: pick one focus,
+        drive it gently, then reflect on what improved.
+      </p>
       <div className="grid">
         <div className="card">
-          <h3 style={{ marginTop: 0 }}>1. Plan your loop</h3>
+          <h3 style={{ marginTop: 0 }}>1. Start with one focus</h3>
           <p>
-            Pick a loop that matches what you are working on, look at the map
-            before you set off, and agree the plan with your instructor or
-            supervisor.
+            Choose a single skill for the drive — roundabouts, observations
+            or speed control — so practice stays calm and purposeful. Pick a
+            loop that matches, look at the map before you set off, and agree
+            the plan with your instructor or supervisor.
           </p>
         </div>
         <div className="card">
-          <h3 style={{ marginTop: 0 }}>2. Practise one skill</h3>
+          <h3 style={{ marginTop: 0 }}>2. Say what you see</h3>
           <p>
-            One focus per loop — roundabouts, country roads, local roads.
-            Repeat the tricky parts rather than rushing round once.
+            Quietly narrate hazards, signs and mirrors. It builds awareness
+            and helps your instructor understand your thinking.
           </p>
         </div>
         <div className="card">
-          <h3 style={{ marginTop: 0 }}>3. Review and repeat</h3>
+          <h3 style={{ marginTop: 0 }}>3. Use the MSPSL routine</h3>
           <p>
-            Afterwards, note what went well and what caught you out. Save
-            tricky junctions above, then do the loop again another day.
+            Mirror, signal, position, speed, look. A steady routine makes
+            junctions feel predictable rather than rushed.
           </p>
         </div>
+        <div className="card">
+          <h3 style={{ marginTop: 0 }}>4. Review tricky moments</h3>
+          <p>
+            After each drive, note one junction to revisit — drop a pin on
+            it above. Small, specific goals beat trying to fix everything
+            at once.
+          </p>
+        </div>
+        <div className="card">
+          <h3 style={{ marginTop: 0 }}>5. Finish with a win</h3>
+          <p>
+            End on a road you know well. Confidence grows when practice
+            feels achievable, not exhausting.
+          </p>
+        </div>
+      </div>
+      <div className="card">
+        <h3 style={{ marginTop: 0 }}>It&rsquo;s not about memorising a route.</h3>
+        <p>
+          It&rsquo;s about feeling ready for whatever road comes next. Pick a
+          loop, mark the junctions that matter, and build confidence one
+          road at a time.
+        </p>
       </div>
       <div className="card">
         <h3 style={{ marginTop: 0 }}>Before you set off</h3>

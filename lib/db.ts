@@ -181,6 +181,10 @@ CREATE TABLE IF NOT EXISTS pupil_junctions (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS pupil_junctions_pupil_idx ON pupil_junctions (pupil_id);
+-- RouteReady map pins (Dec 2026): optional pin position + type.
+ALTER TABLE pupil_junctions ADD COLUMN IF NOT EXISTS lat DOUBLE PRECISION;
+ALTER TABLE pupil_junctions ADD COLUMN IF NOT EXISTS lng DOUBLE PRECISION;
+ALTER TABLE pupil_junctions ADD COLUMN IF NOT EXISTS junction_type TEXT;
 
 -- Web Push subscriptions (Dec 2026) — one row per device/browser
 -- a user has enabled notifications on. Endpoint is unique; rows

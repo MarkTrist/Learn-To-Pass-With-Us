@@ -70,13 +70,16 @@ export async function GET(req: Request) {
     let junctions: unknown[] = [];
     if (pupilId) {
       const { rows: jRows } = await sql`
-        SELECT id, name, notes, status, created_at FROM pupil_junctions
+        SELECT id, name, notes, status, lat, lng, junction_type, created_at FROM pupil_junctions
         WHERE pupil_id = ${pupilId} ORDER BY created_at DESC`;
       junctions = jRows.map((j) => ({
         id: j.id,
         name: j.name,
         notes: j.notes || "",
         status: j.status,
+        lat: j.lat === null || j.lat === undefined ? null : Number(j.lat),
+        lng: j.lng === null || j.lng === undefined ? null : Number(j.lng),
+        junctionType: j.junction_type || "",
         createdAt: j.created_at,
       }));
     }
