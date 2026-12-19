@@ -47,6 +47,20 @@ export default function NotificationsButton() {
       if (Notification.permission === "denied") { setState("denied"); return; }
       const reg = await navigator.serviceWorker.getRegistration().catch(() => undefined);
       const sub = reg ? await reg.pushManager.getSubscription().catch(() => null) : null;
+      if (sub && Notification.permission === "granted" && !data.subscribed) {
+        // This device is subscribed, but the subscription is stored
+        // against a different account (e.g. Mark's pupil account
+        // instead of instructor on the same phone) — that account
+        // gets the pushes and this one silently gets none. Re-point
+        // it at the signed-in user.
+        const saved = await fetch("/api/push/subscribe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ userId, subscription: sub.toJSON() }),
+        }).catch(() => null);
+        if (!cancelled) setState(saved && saved.ok ? "enabled" : "ready");
+        return;
+      }
       if (!cancelled) setState(sub && data.subscribed ? "enabled" : "ready");
     })();
     return () => { cancelled = true; };
@@ -78,6 +92,24 @@ export default function NotificationsButton() {
     } catch {
       setState("ready");
       setMessage("Could not turn notifications on. On iPhone, add this site to your home screen first, then try again.");
+    }
+  }
+
+  async function sendTest() {
+    setMessage("Sending a test notification…");
+    try {
+      const res = await fetch("/api/push/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId }),
+      });
+      const data = res.ok ? await res.json().catch(() => ({})) : {};
+      if (!data.configured) setMessage("Push isn't configured on the server yet.");
+      else if (!data.subscriptions) setMessage("No device is registered for this account — turn notifications off and on again.");
+      else if (data.sent > 0) setMessage(`Test sent to ${data.sent} device${data.sent === 1 ? "" : "s"} — it should appear in a few seconds.`);
+      else setMessage(`The push service refused it (status ${(data.statuses || []).join(", ") || "unknown"}). Turn notifications off and on again, then retest.`);
+    } catch {
+      setMessage("Could not send a test notification.");
     }
   }
 
@@ -136,7 +168,10 @@ export default function NotificationsButton() {
       {state === "enabled" && (
         <>
           <p className="muted" style={{ margin: "6px 0" }}>Notifications are on for this device.</p>
-          <button type="button" className="secondary" onClick={disable}>Turn off notifications</button>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button type="button" onClick={sendTest}>Send test notification</button>
+            <button type="button" className="secondary" onClick={disable}>Turn off notifications</button>
+          </div>
         </>
       )}
       {message && <p style={{ margin: "8px 0 0" }}>{message}</p>}

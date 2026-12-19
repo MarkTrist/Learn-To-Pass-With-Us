@@ -40,23 +40,43 @@ export interface PushPayload {
   url?: string;
 }
 
+export interface PushResult {
+  configured: boolean;
+  subscriptions: number;
+  sent: number;
+  failed: number;
+  statuses: number[];
+}
+
 /** Send to every device a user has enabled notifications on.
- * Expired subscriptions (404/410) are deleted. Never throws. */
-export async function sendPushToUser(userId: string, payload: PushPayload): Promise<void> {
+ * Expired subscriptions (404/410) are deleted. Never throws;
+ * returns counts/status codes so a test send can report honestly
+ * instead of failures vanishing into the server log. */
+export async function sendPushToUser(userId: string, payload: PushPayload): Promise<PushResult> {
+  const result: PushResult = { configured: false, subscriptions: 0, sent: 0, failed: 0, statuses: [] };
   try {
-    if (!configure()) return;
+    if (!configure()) return result;
+    result.configured = true;
     await ensureSchema();
     const { rows } = await sql`
       SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ${userId}`;
+    result.subscriptions = rows.length;
     await Promise.all(
       rows.map(async (row) => {
         try {
-          await webpush.sendNotification(
+          const res = await webpush.sendNotification(
             { endpoint: row.endpoint as string, keys: { p256dh: row.p256dh as string, auth: row.auth as string } },
             JSON.stringify(payload),
+            // High urgency + a day to deliver: without these Android
+            // can sit on a push while the phone dozes.
+            { TTL: 86400, urgency: "high" },
           );
+          result.sent += 1;
+          if (res?.statusCode) result.statuses.push(res.statusCode);
         } catch (err) {
+          result.failed += 1;
           const status = (err as { statusCode?: number })?.statusCode;
+          if (status) result.statuses.push(status);
           if (status === 404 || status === 410) {
             await sql`DELETE FROM push_subscriptions WHERE endpoint = ${row.endpoint as string}`.catch(() => undefined);
           } else {
@@ -68,6 +88,7 @@ export async function sendPushToUser(userId: string, payload: PushPayload): Prom
   } catch (err) {
     console.warn("[push] sendPushToUser failed:", err instanceof Error ? err.message : err);
   }
+  return result;
 }
 
 /** Instructor user id (seeded row). */
