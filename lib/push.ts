@@ -1,4 +1,6 @@
-import webpush from "web-push";
+// web-push v4 is ESM with named exports and no default export;
+// a default import is undefined in the Next serverless bundle.
+import * as webpush from "web-push";
 import { ensureSchema, sql } from "./db";
 import type { Lesson } from "./types";
 
@@ -80,11 +82,11 @@ export async function sendPushToUser(userId: string, payload: PushPayload): Prom
     // configure() throws on malformed VAPID values; that must not
     // be reported as "not configured" — configured stays true and
     // the real error is surfaced via result.error.
-    configure();
     await ensureSchema();
     const { rows } = await sql`
       SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ${userId}`;
     result.subscriptions = rows.length;
+    configure();
     await Promise.all(
       rows.map(async (row) => {
         try {
