@@ -90,6 +90,7 @@ function rowToMessage(r: Record<string, unknown>): Message {
     toId: String(r.to_id),
     body: String(r.body),
     createdAt: toIso(r.created_at) || new Date().toISOString(),
+    readAt: toIso(r.read_at),
   };
 }
 
@@ -363,12 +364,58 @@ export async function getMessages(): Promise<Message[]> {
 export async function addMessage(message: Message): Promise<Message> {
   await ensureSchema();
   const { rows } = await sql`
-    INSERT INTO messages (id, thread_id, from_id, from_name, to_id, body, created_at)
-    VALUES (${message.id}, ${message.threadId}, ${message.fromId}, ${message.fromName}, ${message.toId}, ${message.body}, ${message.createdAt})
+    INSERT INTO messages (id, thread_id, from_id, from_name, to_id, body, created_at, read_at)
+    VALUES (${message.id}, ${message.threadId}, ${message.fromId}, ${message.fromName}, ${message.toId}, ${message.body}, ${message.createdAt}, ${message.readAt ?? null})
     ON CONFLICT (id) DO NOTHING
     RETURNING *`;
   if (!rows[0]) return message;
   return rowToMessage(rows[0]);
+}
+
+/** One pupil↔instructor thread, oldest first. */
+export async function getThreadMessages(threadId: string): Promise<Message[]> {
+  await ensureSchema();
+  const { rows } = await sql`
+    SELECT * FROM messages WHERE thread_id = ${threadId} ORDER BY created_at`;
+  return rows.map(rowToMessage);
+}
+
+/** Mark everything the other party sent in this thread as read by
+ * readerId (called when they open the thread, and when they reply
+ * from it). Only messages addressed to the reader are touched, so
+ * the reader's own sent messages keep their read state until the
+ * other party opens the thread. Returns the ids that were unread
+ * until now, so the page can highlight what is new. */
+export async function markThreadRead(threadId: string, readerId: string): Promise<string[]> {
+  await ensureSchema();
+  const { rows } = await sql`
+    UPDATE messages SET read_at = now()
+    WHERE thread_id = ${threadId} AND to_id = ${readerId} AND read_at IS NULL
+    RETURNING id`;
+  return rows.map((r) => String(r.id));
+}
+
+/** Unread counts for one user: total for the menu badge, plus a
+ * per-pupil breakdown (keyed by pupil id, from the thread id) for
+ * the instructor's pupil picker. A pupil only ever has their own
+ * thread, so their breakdown has at most one entry. */
+export async function getUnreadMessageCounts(
+  userId: string,
+): Promise<{ total: number; byPupil: Record<string, number> }> {
+  await ensureSchema();
+  const { rows } = await sql`
+    SELECT thread_id, COUNT(*)::int AS n FROM messages
+    WHERE to_id = ${userId} AND read_at IS NULL
+    GROUP BY thread_id`;
+  const byPupil: Record<string, number> = {};
+  let total = 0;
+  for (const r of rows) {
+    const pupilId = String(r.thread_id).split("__")[0];
+    const n = Number(r.n) || 0;
+    byPupil[pupilId] = (byPupil[pupilId] || 0) + n;
+    total += n;
+  }
+  return { total, byPupil };
 }
 
 // --- Per-pupil custom prices ---------------------------------------------

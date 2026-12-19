@@ -64,6 +64,12 @@ button.progress-dot { cursor: pointer; }
 .nav-btn-primary { background: var(--amber); border-color: var(--amber); color: var(--navy); }
 .nav-btn-primary:hover { background: #ffc61a; }
 .nav-btn-primary.nav-btn-active { background: var(--amber); color: var(--navy); box-shadow: inset 0 0 0 2px var(--navy); }
+.nav-badge { display: inline-block; min-width: 1.35em; margin-left: 7px; padding: 1px 6px; border-radius: 999px; background: #d92d20; color: #fff; font-size: .78rem; font-weight: 800; line-height: 1.35; text-align: center; vertical-align: 1px; }
+.msg { margin: 0 0 12px; }
+.msg-new { background: #fff7e0; border-left: 4px solid var(--amber); border-radius: 6px; padding: 8px 10px; }
+.msg-meta { display: block; margin-top: 2px; font-size: .8rem; color: var(--muted); }
+.msg-read { color: var(--teal); font-weight: 700; }
+.msg-new-label { display: inline-block; margin-left: 8px; padding: 0 7px; border-radius: 999px; background: var(--amber); color: var(--navy); font-size: .72rem; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; vertical-align: 1px; }
 @media (max-width: 640px) { .nav-btn { padding: 7px 11px; font-size: .9rem; } header { gap: 8px; padding: 10px 12px; } }
 
 .btn-primary { background: var(--amber); color: var(--navy); }

@@ -82,8 +82,15 @@ CREATE TABLE IF NOT EXISTS messages (
   from_name TEXT NOT NULL,
   to_id TEXT NOT NULL,
   body TEXT NOT NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  read_at TIMESTAMPTZ
 );
+-- Read/unread markers (Dec 2026): read_at is set when the
+-- recipient opens the thread; NULL = unread. Additive, so
+-- existing messages and accounts are untouched.
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS read_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS messages_unread_idx
+  ON messages (to_id) WHERE read_at IS NULL;
 
 CREATE TABLE IF NOT EXISTS pupil_prices (
   pupil_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -326,6 +333,20 @@ async function initSchema(): Promise<void> {
   // Columns added for test bookings and reminder emails (Dec 2026).
   await sql`ALTER TABLE lessons ADD COLUMN IF NOT EXISTS is_test BOOLEAN NOT NULL DEFAULT FALSE`;
   await sql`ALTER TABLE lessons ADD COLUMN IF NOT EXISTS reminder_sent_at TIMESTAMPTZ`;
+  // One-time backfill for read/unread markers (Dec 2026): every
+  // message that existed before read_at was added counts as read
+  // (read_at = when it was sent), so nobody's Messages badge
+  // lights up with a backlog of old messages on deploy. The
+  // marker key means this never runs again — genuinely unread
+  // new messages stay unread.
+  await sql`
+    UPDATE messages SET read_at = created_at
+    WHERE read_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM site_settings WHERE key = 'messages_read_backfilled')`;
+  await sql`
+    INSERT INTO site_settings (key, value, updated_at)
+    VALUES ('messages_read_backfilled', '1', now())
+    ON CONFLICT (key) DO NOTHING`;
   await seedDemoData();
 }
 

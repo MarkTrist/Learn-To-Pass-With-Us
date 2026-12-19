@@ -28,6 +28,9 @@ export interface ClientSession {
 
 export const SESSION_STORAGE_KEY = "ltpwu-demo-session";
 export const SESSION_CHANGED_EVENT = "ltpwu-session-changed";
+/** Fired after a thread is opened/replied to, so the header can
+ * refresh its unread-messages badge straight away. */
+export const MESSAGES_READ_EVENT = "ltpwu-messages-read";
 
 export function readSession(): ClientSession | null {
   try {

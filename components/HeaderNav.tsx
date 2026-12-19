@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  MESSAGES_READ_EVENT,
   readSession,
   SESSION_CHANGED_EVENT,
   type ClientSession,
@@ -21,6 +22,7 @@ import {
  */
 export default function HeaderNav() {
   const [session, setSession] = useState<ClientSession | null>(null);
+  const [unread, setUnread] = useState(0);
   const pathname = usePathname();
 
   const item = (href: string, label: string) => (
@@ -29,10 +31,41 @@ export default function HeaderNav() {
       href={href}
       className={`nav-btn${href === "/book" ? " nav-btn-primary" : ""}${pathname === href || pathname.startsWith(`${href}/`) ? " nav-btn-active" : ""}`}
       aria-current={pathname === href ? "page" : undefined}
+      aria-label={href === "/messages" && unread > 0 ? `Messages, ${unread} unread` : undefined}
     >
       {label}
+      {href === "/messages" && unread > 0 && (
+        <span className="nav-badge" aria-hidden="true">{unread > 99 ? "99+" : unread}</span>
+      )}
     </Link>
   );
+
+  // Unread-messages badge: refreshed on sign-in/out, on moving
+  // between pages, when a thread is opened (MESSAGES_READ_EVENT),
+  // when the tab regains focus, and once a minute while open.
+  useEffect(() => {
+    if (!session?.id) {
+      setUnread(0);
+      return;
+    }
+    let cancelled = false;
+    const refresh = () => {
+      fetch(`/api/messages/unread?userId=${encodeURIComponent(session.id!)}`)
+        .then((r) => r.json())
+        .then((d) => { if (!cancelled) setUnread(Number(d.total) || 0); })
+        .catch(() => {});
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 60_000);
+    window.addEventListener(MESSAGES_READ_EVENT, refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener(MESSAGES_READ_EVENT, refresh);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [session?.id, pathname]);
 
   useEffect(() => {
     setSession(readSession());

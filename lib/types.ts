@@ -139,6 +139,10 @@ export interface Message {
   toId: string;
   body: string;
   createdAt: string;
+  /** When the recipient opened the thread and saw this message
+   * (ISO timestamp), or null while it is still unread. Drives the
+   * unread badges and the ✓✓ Read ticks on sent messages. */
+  readAt?: string | null;
 }
 
 export interface AvailabilitySlot {
