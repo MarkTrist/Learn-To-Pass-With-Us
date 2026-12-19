@@ -499,6 +499,64 @@ export async function setStandardPrices(
   return getStandardPrices();
 }
 
+
+// --- Automatic welcome message -------------------------------------------
+// Sent once, through site Messages, when a new pupil signs up
+// (email or Google). Stored in site_settings as welcome_message so
+// Mark can edit it in Settings; {firstName} is replaced with the
+// pupil's first name. Saving it blank disables the welcome message.
+// Existing pupils are never backfilled — this only runs at signup.
+export const DEFAULT_WELCOME_MESSAGE = `Hi {firstName}, welcome aboard — thanks for signing up. 😊
+
+Quick guide to getting started: add a free block of 10 hours on the My hours page, then book 1-hour, 1.5-hour or 2-hour lessons against it. The site only shows times that fit around my coach shifts, and you can set your pick-up and drop-off addresses when you book. Any hours you bank stay yours even after I qualify and charging starts.
+
+As it says on the site, I'm training to become a fully qualified instructor and don't currently hold a DVSA trainee licence, so lessons are free while I build experience. You'll need your provisional licence, and because I'm not currently insured as a driving instructor, either your own temporary learner cover for my car (with proof before we set off — check the insurer's conditions for the car first) or your own car that's taxed, MOT'd, insured for you as a learner with me supervising, roadworthy and fitted with L plates.
+
+Tip: add the site to your phone's home screen and turn on notifications, then switch on "Alert me when slots open up" — you'll be first to hear if a cancellation frees a slot.
+
+Any questions, just message me here. Looking forward to getting you out on the road!
+
+— Mark`;
+
+export async function getWelcomeMessage(): Promise<string> {
+  await ensureSchema();
+  const { rows } = await sql`SELECT value FROM site_settings WHERE key = 'welcome_message'`;
+  // No row yet = never edited, use the default. A stored blank
+  // string is deliberate: Mark has switched the welcome off.
+  return rows[0] ? String(rows[0].value) : DEFAULT_WELCOME_MESSAGE;
+}
+
+export async function setWelcomeMessage(message: string): Promise<string> {
+  await ensureSchema();
+  await sql`
+    INSERT INTO site_settings (key, value, updated_at)
+    VALUES ('welcome_message', ${message}, now())
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`;
+  return message;
+}
+
+/** Insert the welcome message into a new pupil's Messages thread.
+ * The deterministic id (welcome-<pupilId>) plus ON CONFLICT DO
+ * NOTHING in addMessage means it can only ever land once per pupil,
+ * even if signup is retried. Best-effort: callers catch failures so
+ * it never blocks signup. */
+export async function sendWelcomeMessage(pupil: { id: string; name: string }): Promise<void> {
+  const template = await getWelcomeMessage();
+  if (!template.trim()) return; // blank = disabled
+  const firstName = (pupil.name || "").trim().split(/\s+/)[0] || "there";
+  const body = template.replaceAll("{firstName}", firstName);
+  const instructor = await getUserById("instructor-1");
+  await addMessage({
+    id: `welcome-${pupil.id}`,
+    threadId: `${pupil.id}__instructor-1`,
+    fromId: "instructor-1",
+    fromName: instructor?.name || "Mark",
+    toId: pupil.id,
+    body,
+    createdAt: new Date().toISOString(),
+  });
+}
+
 // --- Pupil hours (blocks of lessons) ---------------------------------------
 // A pupil can buy a block of 10 lessons — 10 hours at 10% off the
 // hourly rate — without booking anything. The hours sit in this

@@ -1,6 +1,6 @@
 import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
-import { addUser, findUserByEmail } from "./data";
+import { addUser, findUserByEmail, sendWelcomeMessage } from "./data";
 import type { Role } from "./types";
 import { sendNewPupilEmail } from "./email";
 import { sendNewPupilPush } from "./push";
@@ -104,6 +104,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         };
         await addUser(newPupil);
         // Tell Mark — best-effort, never blocks sign-in.
+        await sendWelcomeMessage(newPupil).catch(() => undefined);
         await sendNewPupilEmail(newPupil).catch(() => undefined);
         await sendNewPupilPush(newPupil.name).catch(() => undefined);
       }

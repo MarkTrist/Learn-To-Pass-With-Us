@@ -4,6 +4,8 @@ import {
   setInstructorStatus,
   getStandardPrices,
   setStandardPrices,
+  getWelcomeMessage,
+  setWelcomeMessage,
 } from "../../../lib/data";
 import type { InstructorStatus } from "../../../lib/types";
 
@@ -26,18 +28,20 @@ import type { InstructorStatus } from "../../../lib/types";
  * In production, only the signed-in instructor may change these.
  */
 export async function GET() {
-  const [instructorStatus, prices] = await Promise.all([
+  const [instructorStatus, prices, welcomeMessage] = await Promise.all([
     getInstructorStatus(),
     getStandardPrices(),
+    getWelcomeMessage(),
   ]);
-  return NextResponse.json({ instructorStatus, prices });
+  return NextResponse.json({ instructorStatus, prices, welcomeMessage });
 }
 
 export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}));
-  const { instructorStatus, prices } = body as {
+  const { instructorStatus, prices, welcomeMessage } = body as {
     instructorStatus?: unknown;
     prices?: Record<string, unknown>;
+    welcomeMessage?: unknown;
   };
 
   if (instructorStatus !== undefined) {
@@ -72,9 +76,20 @@ export async function POST(req: Request) {
     await setStandardPrices(cleaned);
   }
 
-  const [status, savedPrices] = await Promise.all([
+  if (welcomeMessage !== undefined) {
+    if (typeof welcomeMessage !== "string" || welcomeMessage.length > 4000) {
+      return NextResponse.json(
+        { error: "Welcome message must be text of at most 4000 characters (blank switches it off)." },
+        { status: 400 },
+      );
+    }
+    await setWelcomeMessage(welcomeMessage);
+  }
+
+  const [status, savedPrices, savedWelcome] = await Promise.all([
     getInstructorStatus(),
     getStandardPrices(),
+    getWelcomeMessage(),
   ]);
-  return NextResponse.json({ instructorStatus: status, prices: savedPrices });
+  return NextResponse.json({ instructorStatus: status, prices: savedPrices, welcomeMessage: savedWelcome });
 }

@@ -39,6 +39,13 @@ export default function SettingsPage() {
   const [pricesMessage, setPricesMessage] = useState("");
   const [savingPrices, setSavingPrices] = useState(false);
 
+  // Automatic welcome message (instructor) — sent through Messages
+  // to each new pupil at signup. Blank switches it off.
+  const [welcomeMessage, setWelcomeMessage] = useState("");
+  const [welcomeLoaded, setWelcomeLoaded] = useState(false);
+  const [welcomeStatus, setWelcomeStatus] = useState("");
+  const [savingWelcome, setSavingWelcome] = useState(false);
+
   // Pupil details (only loaded for pupils).
   const [pupilLoading, setPupilLoading] = useState(false);
   const [pupilName, setPupilName] = useState("");
@@ -68,6 +75,10 @@ export default function SettingsPage() {
             ? d.instructorStatus
             : "free",
         );
+        if (typeof d.welcomeMessage === "string") {
+          setWelcomeMessage(d.welcomeMessage);
+          setWelcomeLoaded(true);
+        }
         if (d.prices) {
           setPriceInputs({
             60: String(d.prices[60] ?? 40),
@@ -154,6 +165,34 @@ export default function SettingsPage() {
       setPricesMessage("Could not save the lesson prices — please try again.");
     } finally {
       setSavingPrices(false);
+    }
+  }
+
+  async function saveWelcome(e: React.FormEvent) {
+    e.preventDefault();
+    setWelcomeStatus("");
+    setSavingWelcome(true);
+    try {
+      const res = await fetch("/api/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ welcomeMessage }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setWelcomeStatus(data.error || "Could not save the welcome message.");
+        return;
+      }
+      if (typeof data.welcomeMessage === "string") setWelcomeMessage(data.welcomeMessage);
+      setWelcomeStatus(
+        welcomeMessage.trim()
+          ? "Welcome message saved — new pupils will get it in Messages when they sign up."
+          : "Welcome message switched off — new pupils won't get one.",
+      );
+    } catch {
+      setWelcomeStatus("Could not save the welcome message — please try again.");
+    } finally {
+      setSavingWelcome(false);
     }
   }
 
@@ -278,6 +317,25 @@ export default function SettingsPage() {
               )}
             </>
           )}
+
+          <h2>Welcome message for new pupils</h2>
+          <form onSubmit={saveWelcome}>
+            <p className="muted">
+              Sent automatically through Messages when a new pupil signs up — it appears in their thread from you, and in
+              yours, so you can carry on the conversation from there. Write {"{firstName}"} where their first name should
+              go. Leave it blank and save to switch it off. Pupils who have already signed up don&apos;t get it.
+            </p>
+            <label>Message</label>
+            <textarea
+              rows={12}
+              value={welcomeMessage}
+              onChange={(e) => setWelcomeMessage(e.target.value)}
+              disabled={!welcomeLoaded}
+              placeholder={welcomeLoaded ? "Blank = no welcome message" : "Loading…"}
+            />
+            <button type="submit" disabled={savingWelcome || !welcomeLoaded}>Save welcome message</button>
+            {welcomeStatus && <p>{welcomeStatus}</p>}
+          </form>
         </>
       )}
 

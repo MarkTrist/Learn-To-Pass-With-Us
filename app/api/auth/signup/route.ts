@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { addUser, findUserByEmail } from "../../../../lib/data";
+import { addUser, findUserByEmail, sendWelcomeMessage } from "../../../../lib/data";
 import { hashPassword, verifyPassword } from "../../../../lib/passwords";
 import type { User } from "../../../../lib/types";
 import { sendNewPupilEmail } from "../../../../lib/email";
@@ -94,6 +94,7 @@ export async function POST(req: Request) {
   await addUser(user);
   if (user.role === "pupil") {
     // Tell Mark — best-effort, never blocks signup.
+    await sendWelcomeMessage(user).catch(() => undefined);
     await sendNewPupilEmail(user).catch(() => undefined);
     await sendNewPupilPush(user.name).catch(() => undefined);
   }
