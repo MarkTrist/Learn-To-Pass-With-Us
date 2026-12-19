@@ -1,0 +1,39 @@
+name: Temp replace
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  replace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Replace repo contents from zip
+        run: |
+          set -euo pipefail
+          ZIP="learn-to-pass-with-us-code.zip"
+          test -f "$ZIP"
+          rm -rf /tmp/unpacked
+          mkdir -p /tmp/unpacked
+          unzip -q "$ZIP" -d /tmp/unpacked
+          SRC=$(python3 -c 'import os; c=[os.path.join(r,f) for r,d,fs in os.walk("/tmp/unpacked") if "node_modules" not in r.split(os.sep) for f in fs if f=="package.json"]; c.sort(key=lambda p:(p.count(os.sep),len(p))); print(os.path.dirname(c[0]) if c else "")')
+          echo "Source directory: $SRC"
+          test -n "$SRC"
+          test -f "$SRC/package.json"
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a "$SRC"/. .
+          rm -f "$ZIP" .github/workflows/temp-replace.yml
+          rmdir .github/workflows .github 2>/dev/null || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git commit -m "Deploy Learn To Pass With Us read/unread messages"
+          git push
