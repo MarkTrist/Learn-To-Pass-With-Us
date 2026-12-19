@@ -104,7 +104,9 @@ export default function NotificationsButton() {
         body: JSON.stringify({ userId }),
       });
       const data = res.ok ? await res.json().catch(() => ({})) : {};
-      if (!data.configured) setMessage("Push isn't configured on the server yet.");
+      if (!res.ok) setMessage(`Test failed (server said ${res.status}). Try again in a moment.`);
+      else if (!data.configured) setMessage("Push isn't configured on the server yet.");
+      else if (data.error) setMessage(`Push setup problem on the server: ${data.error}`);
       else if (!data.subscriptions) setMessage("No device is registered for this account — turn notifications off and on again.");
       else if (data.sent > 0) setMessage(`Test sent to ${data.sent} device${data.sent === 1 ? "" : "s"} — it should appear in a few seconds.`);
       else setMessage(`The push service refused it (status ${(data.statuses || []).join(", ") || "unknown"}). Turn notifications off and on again, then retest.`);

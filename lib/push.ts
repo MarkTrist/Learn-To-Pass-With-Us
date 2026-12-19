@@ -16,20 +16,39 @@ import type { Lesson } from "./types";
  * replacement (iPhone needs the site added to the home screen).
  */
 
+/** Env values pasted into Vercel can carry stray whitespace or
+ * surrounding quotes; web-push then rejects them in
+ * setVapidDetails even though a presence check passes — which
+ * made sends report "not configured" while the subscribe check
+ * said configured. Clean them before use. */
+function cleanEnv(value: string | undefined): string {
+  return (value || "").trim().replace(/^["']|["']$/g, "").trim();
+}
+
+function vapidSubject(): string {
+  const subject = cleanEnv(process.env.VAPID_SUBJECT);
+  // web-push requires a mailto: or https: subject; a bare email
+  // address (easy to paste into Vercel) is rejected.
+  if (subject && !/^(mailto:|https?:\/\/)/i.test(subject) && subject.includes("@")) {
+    return `mailto:${subject}`;
+  }
+  return subject;
+}
+
 export function isPushConfigured(): boolean {
   return Boolean(
-    process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY &&
-      process.env.VAPID_PRIVATE_KEY &&
-      process.env.VAPID_SUBJECT,
+    cleanEnv(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY) &&
+      cleanEnv(process.env.VAPID_PRIVATE_KEY) &&
+      vapidSubject(),
   );
 }
 
 function configure(): boolean {
   if (!isPushConfigured()) return false;
   webpush.setVapidDetails(
-    process.env.VAPID_SUBJECT as string,
-    process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY as string,
-    process.env.VAPID_PRIVATE_KEY as string,
+    vapidSubject(),
+    cleanEnv(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY),
+    cleanEnv(process.env.VAPID_PRIVATE_KEY),
   );
   return true;
 }
@@ -46,6 +65,8 @@ export interface PushResult {
   sent: number;
   failed: number;
   statuses: number[];
+  /** Why sending failed before any device was tried, if it did. */
+  error?: string;
 }
 
 /** Send to every device a user has enabled notifications on.
@@ -53,10 +74,13 @@ export interface PushResult {
  * returns counts/status codes so a test send can report honestly
  * instead of failures vanishing into the server log. */
 export async function sendPushToUser(userId: string, payload: PushPayload): Promise<PushResult> {
-  const result: PushResult = { configured: false, subscriptions: 0, sent: 0, failed: 0, statuses: [] };
+  const result: PushResult = { configured: isPushConfigured(), subscriptions: 0, sent: 0, failed: 0, statuses: [] };
   try {
-    if (!configure()) return result;
-    result.configured = true;
+    if (!result.configured) return result;
+    // configure() throws on malformed VAPID values; that must not
+    // be reported as "not configured" — configured stays true and
+    // the real error is surfaced via result.error.
+    configure();
     await ensureSchema();
     const { rows } = await sql`
       SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ${userId}`;
@@ -86,7 +110,8 @@ export async function sendPushToUser(userId: string, payload: PushPayload): Prom
       }),
     );
   } catch (err) {
-    console.warn("[push] sendPushToUser failed:", err instanceof Error ? err.message : err);
+    result.error = err instanceof Error ? err.message : String(err);
+    console.warn("[push] sendPushToUser failed:", result.error);
   }
   return result;
 }
