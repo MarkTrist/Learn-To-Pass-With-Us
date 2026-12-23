@@ -1,8 +1,8 @@
 export const dynamic = "force-dynamic";
 
 import { NextResponse } from "next/server";
-import { getBlockedTimes, getHoursBalanceMinutes, getLessons, getUserById } from "../../../lib/data";
-import { blocksForDate, checkSlot, getWorkShifts, prepareTravelMinutes, shiftsForDate, toMinutes } from "../../../lib/availability";
+import { getBlockedTimes, getHoursBalanceMinutes, getLessons, getOpenDays, getUserById } from "../../../lib/data";
+import { blocksForDate, checkSlot, dayInfoForDate, getWorkShifts, prepareTravelMinutes, shiftsForDate, toMinutes } from "../../../lib/availability";
 import { createBookedLesson } from "../../../lib/bookings";
 
 /**
@@ -40,7 +40,16 @@ async function testSlotState(pupilId: string) {
     (l) => l.pupilId === pupilId && l.isTest && l.status === "booked" && l.date === win.date,
   );
   const dayLessons = lessons.filter((l) => l.date === win.date && l.status === "booked");
-  const dayShifts = shiftsForDate(win.date, await getWorkShifts(win.date, win.date));
+  let rotaEntries;
+  try {
+    rotaEntries = await getWorkShifts(win.date, win.date);
+  } catch {
+    return { error: "Availability could not be checked just now — please try again in a moment.", status: 503 as const };
+  }
+  const dayShifts = shiftsForDate(win.date, rotaEntries);
+  const dayBookable = dayInfoForDate(
+    win.date, rotaEntries, new Set((await getOpenDays()).map((o) => o.date)),
+  ).bookable;
   const dayBlocks = blocksForDate(win.date, await getBlockedTimes());
   const testOpts = {
     durationMinutes: 180,
@@ -50,7 +59,7 @@ async function testSlotState(pupilId: string) {
     allowOutsideTeachingHours: true,
   };
   const check = checkSlot(win.startMinutes, 180, dayLessons, dayShifts,
-    { ...testOpts, travelMinutes: await prepareTravelMinutes(testOpts, dayLessons) }, dayBlocks);
+    { ...testOpts, travelMinutes: await prepareTravelMinutes(testOpts, dayLessons), dayBookable }, dayBlocks);
   const balanceMinutes = await getHoursBalanceMinutes(pupilId);
   return {
     pupil,

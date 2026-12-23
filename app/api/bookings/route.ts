@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { addHourCredit, getBlockedTimes, getHoursBalanceMinutes, getLessonById, getLessons, updateLesson } from "../../../lib/data";
-import { blocksForDate, checkSlot, getWorkShifts, prepareTravelMinutes, shiftsForDate, toMinutes } from "../../../lib/availability";
+import { addHourCredit, getBlockedTimes, getHoursBalanceMinutes, getLessonById, getLessons, getOpenDays, updateLesson } from "../../../lib/data";
+import { blocksForDate, checkSlot, dayInfoForDate, getWorkShifts, prepareTravelMinutes, shiftsForDate, toMinutes } from "../../../lib/availability";
 import { getPriceGbp, getRemainderPriceGbp } from "../../../lib/pricing";
 import { createBookedLesson, syncLessonToCalendar } from "../../../lib/bookings";
 import { deleteBookedLessonEvent, isBookedLessonsConfigured, updateBookedLessonEvent } from "../../../lib/google-calendar";
@@ -117,9 +117,19 @@ export async function PATCH(req: Request) {
     // and lessons beyond the 14-day booking window are checked
     // too: live travel to/from neighbouring lessons, gaps, shift
     // and block buffers. On failure nothing has changed yet.
-    const [allLessons, shifts, blocks] = await Promise.all([
-      getLessons(), getWorkShifts(newDate, newDate), getBlockedTimes(),
-    ]);
+    let allLessons, shifts, blocks, openDays;
+    try {
+      [allLessons, shifts, blocks, openDays] = await Promise.all([
+        getLessons(), getWorkShifts(newDate, newDate), getBlockedTimes(), getOpenDays(),
+      ]);
+    } catch {
+      // Fail safe: cannot read Connecteam, so cannot confirm the
+      // new time is open. Booking stays unchanged.
+      return NextResponse.json(
+        { error: "Availability could not be checked just now — your booking is unchanged. Please try again in a moment." },
+        { status: 503 },
+      );
+    }
     const opts = {
       durationMinutes: newDuration, pickup: newPickup, dropoff: newDropoff,
       pupilId: existing.pupilId, excludeLessonId: id,
@@ -130,7 +140,18 @@ export async function PATCH(req: Request) {
     );
     const check = checkSlot(
       toMinutes(newStart), newDuration, dayLessons,
-      shiftsForDate(newDate, shifts), { ...opts, travelMinutes },
+      shiftsForDate(newDate, shifts),
+      {
+        ...opts, travelMinutes,
+        // Connecteam rule: moving to another day needs that day
+        // open (shift / rest entry / marked open). Amending
+        // within the lesson's own day (time, length, addresses)
+        // is always allowed — existing bookings are untouched
+        // by the rule even if their day later looks empty.
+        dayBookable:
+          newDate === existing.date ||
+          dayInfoForDate(newDate, shifts, new Set(openDays.map((o) => o.date))).bookable,
+      },
       blocksForDate(newDate, blocks),
     );
     if (!check.available) {

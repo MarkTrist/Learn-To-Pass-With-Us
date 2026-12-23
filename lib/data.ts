@@ -1,7 +1,7 @@
 import { sql } from "./db";
 import { ensureSchema, runInTransaction } from "./db";
 import type { DbClient } from "./db";
-import type { BlockedTime, HourCredit, Lesson, Message, ProgressItem, TimeRequest, User } from "./types";
+import type { BlockedTime, HourCredit, Lesson, Message, OpenDay, ProgressItem, TimeRequest, User } from "./types";
 import { PROGRESS_SECTIONS, PROGRESS_TOPIC_NAMES } from "./progress";
 
 /**
@@ -730,5 +730,34 @@ export async function addBlockedTime(block: BlockedTime): Promise<BlockedTime> {
 export async function deleteBlockedTime(id: string): Promise<boolean> {
   await ensureSchema();
   const { rowCount } = await sql`DELETE FROM blocked_times WHERE id = ${id}`;
+  return (rowCount ?? 0) > 0;
+}
+
+// --- Open rest days (Dec 2026) ---------------------------------------
+// Days Mark has marked open for lessons. A day with no Connecteam
+// shift is blocked unless it is listed here (see
+// lib/availability.ts dayInfoForDate).
+
+export async function getOpenDays(): Promise<OpenDay[]> {
+  await ensureSchema();
+  const { rows } = await sql`SELECT * FROM open_days ORDER BY date`;
+  return rows.map((row) => ({
+    date: String(row.date),
+    note: row.note ? String(row.note) : undefined,
+    createdAt: new Date(row.created_at as string).toISOString(),
+  }));
+}
+
+export async function addOpenDay(date: string, note?: string): Promise<boolean> {
+  await ensureSchema();
+  const { rowCount } = await sql`
+    INSERT INTO open_days (date, note) VALUES (${date}, ${note ?? null})
+    ON CONFLICT (date) DO NOTHING`;
+  return (rowCount ?? 0) > 0;
+}
+
+export async function deleteOpenDay(date: string): Promise<boolean> {
+  await ensureSchema();
+  const { rowCount } = await sql`DELETE FROM open_days WHERE date = ${date}`;
   return (rowCount ?? 0) > 0;
 }

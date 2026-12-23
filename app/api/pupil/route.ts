@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { addHourCredit, getHoursBalanceMinutes, getLessons, getBlockedTimes, getUsers, updateLesson, updateUser } from "../../../lib/data";
-import { blocksForDate, checkSlot, getWorkShifts, prepareTravelMinutes, shiftsForDate, toMinutes } from "../../../lib/availability";
+import { addHourCredit, getHoursBalanceMinutes, getLessons, getOpenDays, getBlockedTimes, getUsers, updateLesson, updateUser } from "../../../lib/data";
+import { blocksForDate, checkSlot, dayInfoForDate, getWorkShifts, prepareTravelMinutes, shiftsForDate, toMinutes } from "../../../lib/availability";
 import { deleteBookedLessonEvent, isBookedLessonsConfigured, updateBookedLessonEvent } from "../../../lib/google-calendar";
 import { createBookedLesson, syncLessonToCalendar } from "../../../lib/bookings";
 import { sendLessonEmails } from "../../../lib/email";
@@ -167,9 +167,27 @@ export async function PATCH(req: Request) {
         (l) => l.date === win.date && l.status === "booked" && !bookedTests.some((b) => b.id === l.id),
       );
       const moveOpts = { durationMinutes: 180, pickup: pupil.homeAddress || "", dropoff: pupil.homeAddress || "", pupilId: pupil.id, allowOutsideTeachingHours: true };
+      let rotaEntries;
+      try {
+        rotaEntries = await getWorkShifts(win.date, win.date);
+      } catch {
+        return NextResponse.json(
+          { error: "Availability could not be checked just now — your test date and booking are unchanged. Please try again in a moment." },
+          { status: 503 },
+        );
+      }
       const check = checkSlot(win.startMinutes, 180, dayLessons,
-        shiftsForDate(win.date, await getWorkShifts(win.date, win.date)),
-        { ...moveOpts, travelMinutes: await prepareTravelMinutes(moveOpts, dayLessons) },
+        shiftsForDate(win.date, rotaEntries),
+        {
+          ...moveOpts,
+          travelMinutes: await prepareTravelMinutes(moveOpts, dayLessons),
+          // Connecteam rule applies to test days too, beyond the
+          // 14-day window: the day needs a shift, a rest entry,
+          // or Mark's open mark.
+          dayBookable: dayInfoForDate(
+            win.date, rotaEntries, new Set((await getOpenDays()).map((o) => o.date)),
+          ).bookable,
+        },
         blocksForDate(win.date, await getBlockedTimes()));
       if (!check.available) {
         return NextResponse.json(

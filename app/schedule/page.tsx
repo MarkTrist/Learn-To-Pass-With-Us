@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { BlockedTime, Lesson } from "../../lib/types";
+import type { BlockedTime, Lesson, OpenDay } from "../../lib/types";
 import { formatDateShort } from "../../lib/calendar";
 import AddToCalendar from "../../components/AddToCalendar";
 import LessonActions from "../../components/LessonActions";
@@ -53,6 +53,12 @@ export default function SchedulePage() {
   const [blockEnd, setBlockEnd] = useState("17:00");
   const [blockNote, setBlockNote] = useState("");
   const [blockMessage, setBlockMessage] = useState("");
+  // Open rest days (instructor only): a day with nothing in
+  // Connecteam is blocked unless Mark marks it open here.
+  const [openDays, setOpenDays] = useState<OpenDay[]>([]);
+  const [next14, setNext14] = useState<{ date: string; state: string }[]>([]);
+  const [openDate, setOpenDate] = useState("");
+  const [openMessage, setOpenMessage] = useState("");
 
   // The signed-in user comes from the client session (localStorage).
   // It can change without a reload — e.g. SessionSync replacing a
@@ -130,7 +136,55 @@ export default function SchedulePage() {
       .then((r) => r.json())
       .then((d) => setBlocks(d.blocks || []))
       .catch(() => {});
+    fetch("/api/open-days")
+      .then((r) => r.json())
+      .then((d) => { setOpenDays(d.openDays || []); setNext14(d.next14 || []); })
+      .catch(() => {});
   }, [isInstructor]);
+
+  async function refreshOpenDays() {
+    const d = await fetch("/api/open-days").then((r) => r.json()).catch(() => null);
+    if (d) { setOpenDays(d.openDays || []); setNext14(d.next14 || []); }
+  }
+
+  async function markDayOpen() {
+    if (!openDate) {
+      setOpenMessage("Choose a date to open for lessons.");
+      return;
+    }
+    const res = await fetch("/api/open-days", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ date: openDate, instructorId: session?.id }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setOpenMessage(data.error || "Could not open that day.");
+      return;
+    }
+    await refreshOpenDays();
+    setOpenMessage(
+      data.added
+        ? `${formatDateShort(openDate)} is open for lessons — pupils can book the full teaching day.`
+        : `${formatDateShort(openDate)} was already open for lessons.`,
+    );
+    setOpenDate("");
+  }
+
+  async function unmarkDayOpen(date: string) {
+    const res = await fetch("/api/open-days", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ date, instructorId: session?.id }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setOpenMessage(data.error || "Could not close that day.");
+      return;
+    }
+    await refreshOpenDays();
+    setOpenMessage(`${formatDateShort(date)} is closed again — any lessons already booked that day stay booked.`);
+  }
 
   async function createBlock() {
     if (!blockFrom) {
@@ -185,6 +239,18 @@ export default function SchedulePage() {
 
   const todayIso = new Date().toLocaleDateString("en-CA");
   const upcomingBlocks = blocks.filter((b) => b.dateTo >= todayIso);
+  const upcomingOpenDays = openDays.filter((o) => o.date >= todayIso);
+  const dayStateLabel: Record<string, string> = {
+    shift: "Shift in Connecteam — slots open around it",
+    rest: "Rest Day in Starline calendar — open",
+    "bank-holiday": "Bank Holiday in Starline calendar — open",
+    holiday: "Holiday in Starline calendar — closed unless you open it",
+    "marked-open": "Opened by you — full day bookable",
+    "blocked-out": "Blocked out below",
+    leave: "Leave/sickness in rota — closed",
+    blocked: "Nothing in Connecteam or Starline — closed",
+    unknown: "Could not check Connecteam",
+  };
 
   const upcoming = lessons
     .filter((l) => l.status === "booked")
@@ -211,6 +277,47 @@ export default function SchedulePage() {
           <LessonActions lesson={lesson} session={session} onLessons={setLessons} onMessage={setMessage} showInstructorActions />
         </div>
       ))}
+      {isInstructor && (
+        <div className="card">
+          <h2>Open a day for lessons</h2>
+          <p className="muted">
+            A day with nothing in your Connecteam or Starline calendars is closed
+            for lessons automatically. A shift in Connecteam opens slots around it
+            (1 hour clear either side), and a Rest Day or Bank Holiday in your
+            Starline calendar opens the full teaching day. A Holiday in Starline
+            closes the day automatically — open it here if you can teach that day.
+            You can also open any other day by hand
+            here. Pupils who turned on slot alerts are told when a day opens.
+            Closing a day again never cancels lessons already booked.
+          </p>
+          <p>
+            <label>Date <input type="date" value={openDate} onChange={(e) => setOpenDate(e.target.value)} /></label>{" "}
+            <button type="button" className="secondary" onClick={markDayOpen}>Open this day for lessons</button>
+          </p>
+          {openMessage && <p>{openMessage}</p>}
+          {upcomingOpenDays.length > 0 && (
+            <>
+              <h3>Days you have opened</h3>
+              {upcomingOpenDays.map((o) => (
+                <p key={o.date}>
+                  {formatDateShort(o.date)}{" "}
+                  <button type="button" onClick={() => unmarkDayOpen(o.date)}>Close this day</button>
+                </p>
+              ))}
+            </>
+          )}
+          {next14.length > 0 && (
+            <>
+              <h3>Next 14 days</h3>
+              {next14.map((d) => (
+                <p key={d.date} className="muted">
+                  {formatDateShort(d.date)} · {dayStateLabel[d.state] || d.state}
+                </p>
+              ))}
+            </>
+          )}
+        </div>
+      )}
       {isInstructor && (
         <div className="card">
           <h2>Block out time</h2>

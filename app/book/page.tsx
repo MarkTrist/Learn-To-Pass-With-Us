@@ -598,7 +598,7 @@ export default function BookPage() {
                 ))}
               </div>
             ) : (
-              <p>No times available on {date} for a {duration}-minute lesson from those addresses. {isInstructor ? "Try another date or lesson length." : "You can request another time below."}</p>
+              <p>No times available on {date} for a {duration}-minute lesson from those addresses. {isInstructor ? "Try another date or lesson length, or open the day on your Schedule page." : "You can request another time below."}</p>
             )}
           </>
         )}

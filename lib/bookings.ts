@@ -3,6 +3,7 @@ import {
   findLessonByStripeSessionIdTx,
   getBlockedTimes,
   getLessons,
+  getOpenDays,
   getHoursBalanceMinutesTx,
   getUserById,
   insertHourCreditTx,
@@ -11,7 +12,7 @@ import {
   updateLesson,
 } from "./data";
 import { runInTransaction } from "./db";
-import { blocksForDate, checkSlot, getWorkShifts, prepareTravelMinutes, shiftsForDate, toMinutes } from "./availability";
+import { blocksForDate, checkSlot, dayInfoForDate, getWorkShifts, prepareTravelMinutes, shiftsForDate, toMinutes } from "./availability";
 import { createBookedLessonEvent, isBookedLessonsConfigured } from "./google-calendar";
 import { getInstructorStatus } from "./data";
 import { getPriceGbp, getRemainderPriceGbp } from "./pricing";
@@ -131,9 +132,23 @@ export async function createBookedLesson(
 
   // Work shifts for the day are read BEFORE the transaction, so the
   // advisory lock below is not held during a Google Calendar call.
-  // (getWorkShifts falls back to the demo rota if the live read
-  // fails — see lib/availability.ts.) Blocked-out time likewise.
-  const dayShifts = shiftsForDate(date, await getWorkShifts(date, date));
+  // Fail safe: if the Connecteam calendar cannot be read, refuse
+  // rather than guess whether the day is open (2026-12-23 rule —
+  // a day with nothing in Connecteam is blocked). Blocked-out
+  // time and Mark's open rest days likewise.
+  let rotaEntries;
+  try {
+    rotaEntries = await getWorkShifts(date, date);
+  } catch {
+    return {
+      error: "Availability could not be checked just now — please try again in a moment.",
+      status: 503,
+    };
+  }
+  const dayShifts = shiftsForDate(date, rotaEntries);
+  const dayBookable = dayInfoForDate(
+    date, rotaEntries, new Set((await getOpenDays()).map((o) => o.date)),
+  ).bookable;
   const dayBlocks = blocksForDate(date, await getBlockedTimes());
   // Live travel times are fetched BEFORE the transaction too, so
   // the advisory lock is never held during a Google Routes call.
@@ -184,6 +199,7 @@ export async function createBookedLesson(
       pupilId: pupil,
       allowOutsideTeachingHours: isTest,
       travelMinutes,
+      dayBookable,
     }, dayBlocks);
     if (!check.available) {
       return {

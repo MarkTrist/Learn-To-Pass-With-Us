@@ -1,5 +1,6 @@
 import type { AvailabilitySlot, BlockedTime, Lesson } from "./types";
-import { getBlockedTimes, getLessons } from "./data";
+import { getBlockedTimes, getLessons, getOpenDays } from "./data";
+import type { RotaEntryKind } from "./rota";
 import { estimateTravelMinutes, getTravelMinutes, MAX_TRAVEL_MINUTES, travelKey } from "./travel";
 import { fetchWorkShifts, isLiveCalendarConfigured } from "./google-calendar";
 
@@ -13,6 +14,17 @@ import { fetchWorkShifts, isLiveCalendarConfigured } from "./google-calendar";
  * a 2-hour lesson at 20:00. Start times are on a 30-minute grid.
  * (Before 2026-12-11 the last lesson had to FINISH by 18:00;
  * Mark changed it so the last available slot to book is 6pm.)
+ *
+ * Which days are bookable at all (Mark, 2026-12-23): a day is
+ * bookable ONLY if Connecteam has a shift that day (slots then
+ * open around the shift, buffers below), or Mark has marked the
+ * day open for lessons on his Schedule page (a rest day), or
+ * the Starline calendar carries a Rest Day or Bank Holiday.
+ * A Holiday entry blocks the day automatically unless Mark
+ * opens it by hand. A day with nothing in either calendar is
+ * blocked automatically until a shift is entered or Mark opens
+ * it. Holiday/annual-leave entries never open a day. Existing
+ * bookings are never touched by this rule.
  *
  * Work (Connecteam via Google Calendar): Mark CAN teach on a work
  * day, but a lesson must FINISH at least 1 hour before a work shift
@@ -67,6 +79,12 @@ export interface WorkShift {
   startMinutes: number; // minutes from midnight on that date
   endMinutes: number; // may exceed 1440 if it runs past midnight
   summary: string;
+  /** shift = real work (buffers apply); rest = Rest Day and
+   * bank-holiday = Bank Holiday (day open, no buffers);
+   * holiday = Holiday (auto-blocks unless Mark opens the day
+   * by hand); leave = annual leave/sickness (never opens).
+   * Absent = shift. */
+  kind?: RotaEntryKind;
 }
 
 /** Demo work shifts — Mark's Connecteam rota as known on 2026-12-09. */
@@ -84,23 +102,18 @@ export async function getWorkShifts(startDate?: string, endDate?: string): Promi
   // Live: read Mark's real Connecteam rota from Google Calendar
   // when GOOGLE_CALENDAR_ID + GOOGLE_SERVICE_ACCOUNT_KEY are set
   // (see lib/google-calendar.ts). The date range defaults to the
-  // next 14 days. If the live read fails (e.g. Google is briefly
-  // unreachable), fall back to the demo rota and log a warning
-  // rather than breaking the whole booking page — but the demo rota
-  // only covers the dates below, so a stale fallback is visible in
-  // the availability source (see /api/availability).
+  // next 14 days. The demo rota is only for when live calendar
+  // is not configured at all (local development).
   if (isLiveCalendarConfigured()) {
     const today = new Date().toISOString().slice(0, 10);
     const start = startDate ?? today;
     const end = endDate ?? dateAddDays(today, 13);
-    try {
-      return await fetchWorkShifts(start, end);
-    } catch (err) {
-      console.warn(
-        "[availability] Live Connecteam calendar read failed, using demo rota fallback:",
-        err instanceof Error ? err.message : err,
-      );
-    }
+    // Fail safe (2026-12-23): since a day with no Connecteam entry
+    // is blocked, a failed calendar read must NOT fall back to the
+    // stale demo rota or to "no shifts = open" — either could open
+    // days Mark has not offered. The error propagates; callers
+    // show no slots / refuse the booking until the read works.
+    return await fetchWorkShifts(start, end);
   }
   return getDemoWorkShifts();
 }
@@ -120,10 +133,14 @@ function dateAddDays(iso: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** Work shifts overlapping a given date, expressed in that date's minutes. */
+/** Real work shifts overlapping a given date, in that date's
+ * minutes. Rest-day and leave entries are not shifts and impose
+ * no buffers — they only affect whether the day is bookable at
+ * all (see dayInfoForDate). */
 export function shiftsForDate(date: string, shifts: WorkShift[]): { start: number; end: number; summary: string }[] {
   const out: { start: number; end: number; summary: string }[] = [];
   for (const s of shifts) {
+    if (s.kind && s.kind !== "shift") continue;
     if (s.date === date) {
       out.push({ start: s.startMinutes, end: Math.min(s.endMinutes, 24 * 60), summary: s.summary });
     }
@@ -133,6 +150,62 @@ export function shiftsForDate(date: string, shifts: WorkShift[]): { start: numbe
     }
   }
   return out;
+}
+
+export interface DayInfo {
+  /** Can lessons be booked this day at all? */
+  bookable: boolean;
+  hasShift: boolean;
+  isRestDay: boolean; // Rest Day entry (Starline calendar)
+  isHoliday: boolean; // Holiday entry — auto-blocks the day
+  isBankHoliday: boolean; // Bank Holiday entry — opens the day
+  isLeaveDay: boolean; // annual leave / sickness entry
+  isMarkedOpen: boolean; // Mark opened it on his Schedule page
+}
+
+/**
+ * Is this day bookable at all (Mark, 2026-12-23)? Yes only when
+ * Mark marked it open, Connecteam has a shift that day, or
+ * Connecteam has a clear rest-day entry. A holiday/leave entry
+ * on its own never opens the day; a real shift the same day
+ * still does (buffers then apply). Nothing in Connecteam and
+ * not marked open = blocked.
+ */
+export function dayInfoForDate(date: string, shifts: WorkShift[], openDates: Set<string>): DayInfo {
+  let hasShift = false;
+  let isRestDay = false;
+  let isHoliday = false;
+  let isBankHoliday = false;
+  let isLeaveDay = false;
+  for (const s of shifts) {
+    const covers =
+      s.date === date ||
+      (dateAddDays(s.date, 1) === date && s.endMinutes > 24 * 60);
+    if (!covers) continue;
+    if (s.kind === "rest") isRestDay = true;
+    else if (s.kind === "holiday") isHoliday = true;
+    else if (s.kind === "bank-holiday") isBankHoliday = true;
+    else if (s.kind === "leave") isLeaveDay = true;
+    else hasShift = true;
+  }
+  const isMarkedOpen = openDates.has(date);
+  return {
+    // Mark (2026-12-23): Rest Day and Bank Holiday open the day;
+    // a Holiday entry blocks it automatically. Mark opening the
+    // day by hand on his Schedule page overrides the Holiday
+    // auto-block (and the nothing-in-either-calendar block). A
+    // manual all-day block still wins over everything — that is
+    // enforced separately in checkSlot.
+    bookable:
+      isMarkedOpen ||
+      (!isHoliday && (hasShift || isRestDay || isBankHoliday)),
+    hasShift,
+    isRestDay,
+    isHoliday,
+    isBankHoliday,
+    isLeaveDay,
+    isMarkedOpen,
+  };
 }
 
 export interface AvailabilityOptions {
@@ -154,6 +227,11 @@ export interface AvailabilityOptions {
    * prepareTravelMinutes() first. Missing pairs fall back to the
    * estimator, so an unprepared call behaves exactly as before. */
   travelMinutes?: Map<string, number>;
+  /** Whether the day is bookable at all under the Connecteam rule
+   * (shift / rest entry / marked open — see dayInfoForDate).
+   * Callers that know the date must pass this; false refuses
+   * every slot that day. */
+  dayBookable?: boolean;
 }
 
 /** Blocked-out time on a given date, in that date's minutes. */
@@ -228,6 +306,12 @@ export function checkSlot(
 ): { available: boolean; reason?: string } {
   const end = start + duration;
 
+  // Connecteam rule (2026-12-23): a day with no shift, no rest
+  // entry and no open mark from Mark is blocked outright.
+  if (opts.dayBookable === false) {
+    return { available: false, reason: "No lessons available that day" };
+  }
+
   // Teaching hours: first lesson starts 07:00, last lesson starts
   // 18:00 (it may finish after 18:00). Enforced here as well as in
   // the slot list, so a booking request outside teaching hours is
@@ -298,9 +382,34 @@ export async function getAvailability(days = 14, opts: AvailabilityOptions = {})
   const today = new Date();
   const startIso = today.toISOString().slice(0, 10);
   const endIso = dateAddDays(startIso, days - 1);
-  const shifts = await getWorkShifts(startIso, endIso);
+  let shifts: WorkShift[];
+  try {
+    shifts = await getWorkShifts(startIso, endIso);
+  } catch (err) {
+    // Fail safe: if the Connecteam calendar cannot be read, show
+    // no slots at all rather than opening days Mark may not have
+    // offered (2026-12-23 rule).
+    console.warn(
+      "[availability] Connecteam calendar read failed, showing no slots:",
+      err instanceof Error ? err.message : err,
+    );
+    const closed: AvailabilitySlot[] = [];
+    for (let d = 0; d < days; d++) {
+      const date = new Date(today);
+      date.setDate(today.getDate() + d);
+      const iso = date.toISOString().slice(0, 10);
+      for (let start = TEACHING_START_MINUTES; start <= TEACHING_LAST_START_MINUTES; start += 30) {
+        closed.push({
+          date: iso, startTime: toTime(start), endTime: toTime(start + duration),
+          available: false, reason: "Availability could not be checked — please try again shortly",
+        });
+      }
+    }
+    return closed;
+  }
   const allLessons = opts.lessons ?? (await getLessons());
   const allBlocks = opts.blocks ?? (await getBlockedTimes());
+  const openDates = new Set((await getOpenDays()).map((o) => o.date));
   const travelMinutes = opts.travelMinutes ?? (await prepareTravelMinutes(opts, allLessons));
   const slotOpts: AvailabilityOptions = { ...opts, travelMinutes };
   const slots: AvailabilitySlot[] = [];
@@ -314,10 +423,14 @@ export async function getAvailability(days = 14, opts: AvailabilityOptions = {})
       .sort((a, b) => toMinutes(a.startTime) - toMinutes(b.startTime));
     const dayShifts = shiftsForDate(iso, shifts);
     const dayBlocks = blocksForDate(iso, allBlocks);
+    const dayOpts: AvailabilityOptions = {
+      ...slotOpts,
+      dayBookable: dayInfoForDate(iso, shifts, openDates).bookable,
+    };
 
     for (let start = TEACHING_START_MINUTES; start <= TEACHING_LAST_START_MINUTES; start += 30) {
       const end = start + duration;
-      const check = checkSlot(start, duration, dayLessons, dayShifts, slotOpts, dayBlocks);
+      const check = checkSlot(start, duration, dayLessons, dayShifts, dayOpts, dayBlocks);
       slots.push({ date: iso, startTime: toTime(start), endTime: toTime(end), available: check.available, reason: check.reason });
     }
   }

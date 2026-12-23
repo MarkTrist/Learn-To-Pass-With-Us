@@ -232,6 +232,24 @@ CREATE TABLE IF NOT EXISTS slot_alert_log (
 );
 CREATE INDEX IF NOT EXISTS slot_alert_log_user_day_idx ON slot_alert_log (user_id, sent_on);
 
+-- Open rest days (Dec 2026): days Mark has explicitly opened for
+-- lessons. A day with no Connecteam shift is blocked unless it
+-- is listed here (or Connecteam carries a rest-day entry).
+CREATE TABLE IF NOT EXISTS open_days (
+  date TEXT PRIMARY KEY,
+  note TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Rota watch (Dec 2026): Connecteam days already seen by the
+-- daily cron, so pupils are alerted once when a shift first
+-- appears inside the 14-day booking window, not every day the
+-- window rolls forward.
+CREATE TABLE IF NOT EXISTS known_rota_days (
+  date TEXT PRIMARY KEY,
+  first_seen_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS webauthn_challenges (
   id TEXT PRIMARY KEY,
   user_id TEXT,

@@ -1,13 +1,14 @@
 import {
   blocksForDate,
   checkSlot,
+  dayInfoForDate,
   getWorkShifts,
   shiftsForDate,
   TEACHING_LAST_START_MINUTES,
   TEACHING_START_MINUTES,
   toMinutes,
 } from "./availability";
-import { getBlockedTimes, getLessons } from "./data";
+import { getBlockedTimes, getLessons, getOpenDays } from "./data";
 import { ensureSchema, runInTransaction, sql } from "./db";
 import { isPushConfigured, sendPushToUser } from "./push";
 import type { BlockedTime, Lesson } from "./types";
@@ -165,9 +166,21 @@ async function firstBookableInWindow(
   durations: number[],
   mustOverlap?: { start: number; end: number },
 ): Promise<OpenSlot | null> {
-  const [lessons, blocks, shifts] = await Promise.all([
-    getLessons(), getBlockedTimes(), getWorkShifts(date, date),
-  ]);
+  let lessons, blocks, shifts, openDays;
+  try {
+    [lessons, blocks, shifts, openDays] = await Promise.all([
+      getLessons(), getBlockedTimes(), getWorkShifts(date, date), getOpenDays(),
+    ]);
+  } catch {
+    return null; // cannot read Connecteam — alert nobody rather than guess
+  }
+  // Connecteam rule: a freed slot on a day that is not open
+  // (no shift / rest entry / open mark) is not bookable, so it
+  // must not be alerted.
+  const dayBookable = dayInfoForDate(
+    date, shifts, new Set(openDays.map((o) => o.date)),
+  ).bookable;
+  if (!dayBookable) return null;
   const dayLessons = lessons.filter((l) => l.date === date && l.status === "booked");
   const dayShifts = shiftsForDate(date, shifts);
   const dayBlocks = blocksForDate(date, blocks);
@@ -184,7 +197,7 @@ async function firstBookableInWindow(
       if (mustOverlap && !(start + duration > mustOverlap.start && start < mustOverlap.end)) continue;
       const slot = { date, startMinutes: start, durationMinutes: duration };
       if (!isAlertable(slot)) continue;
-      if (checkSlot(start, duration, dayLessons, dayShifts, {}, dayBlocks).available) return slot;
+      if (checkSlot(start, duration, dayLessons, dayShifts, { dayBookable }, dayBlocks).available) return slot;
     }
   }
   return null;
@@ -302,5 +315,23 @@ export async function notifyRemovedBlockSlotOpened(block: BlockedTime): Promise<
     }
   } catch (err) {
     console.warn("[slot-alerts] removed-block alert failed:", err instanceof Error ? err.message : err);
+  }
+}
+
+/**
+ * A whole day just became bookable — Mark marked a rest day open,
+ * or a shift/rest entry first appeared in Connecteam inside the
+ * booking window (rota watch). Alert the earliest genuinely
+ * bookable hour that day, same guardrails as every other alert.
+ * Call AFTER the change is saved/visible.
+ */
+export async function notifyOpenedDaySlotOpened(date: string): Promise<void> {
+  try {
+    const slot = await firstBookableInWindow(
+      date, TEACHING_START_MINUTES, TEACHING_LAST_START_MINUTES + 60, [60],
+    );
+    if (slot) await notifySlotOpened(slot);
+  } catch (err) {
+    console.warn("[slot-alerts] opened-day alert failed:", err instanceof Error ? err.message : err);
   }
 }

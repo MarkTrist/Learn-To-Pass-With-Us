@@ -3,6 +3,7 @@ import type { calendar_v3 } from "googleapis";
 import type { Lesson } from "./types";
 import type { WorkShift } from "./availability";
 import { getInstructorStatus } from "./data";
+import { classifyRotaSummary } from "./rota";
 
 /**
  * Live Google Calendars — Connecteam rota (read) and the booked-lessons
@@ -109,10 +110,13 @@ function londonParts(instantMs: number): { date: string; minutes: number } {
  * Throws a clear error naming the calendar/API on failure; callers
  * decide the fallback (see lib/availability.ts getWorkShifts).
  */
-export async function fetchWorkShifts(startDate: string, endDate: string): Promise<WorkShift[]> {
+async function fetchCalendarEntries(
+  calendarId: string,
+  startDate: string,
+  endDate: string,
+): Promise<WorkShift[]> {
   const calendar = getCalendarClient();
-  const calendarId = process.env.GOOGLE_CALENDAR_ID;
-  if (!calendar || !calendarId) {
+  if (!calendar) {
     throw new Error(
       "Live calendar is not configured — set GOOGLE_CALENDAR_ID and GOOGLE_SERVICE_ACCOUNT_KEY (see README).",
     );
@@ -133,8 +137,25 @@ export async function fetchWorkShifts(startDate: string, endDate: string): Promi
 
   const shifts: WorkShift[] = [];
   for (const event of res.data.items ?? []) {
-    // All-day events (date, not dateTime) are not shifts.
-    if (!event.start?.dateTime || !event.end?.dateTime) continue;
+    const summary = event.summary || "Work";
+    const kind = classifyRotaSummary(summary);
+    // All-day events are not shifts. A clear all-day Rest Day /
+    // Holiday entry still counts — it can open the day for
+    // lessons (see lib/availability.ts) — and an all-day
+    // leave/sickness entry is recorded so it can never open the
+    // day. Other all-day entries are ignored, as before.
+    if (!event.start?.dateTime || !event.end?.dateTime) {
+      if (event.start?.date && kind !== "shift") {
+        const endDate = event.end?.date || event.start.date;
+        let date = event.start.date;
+        // All-day end date is exclusive in Google Calendar.
+        while (date < endDate) {
+          shifts.push({ date, startMinutes: 0, endMinutes: 24 * 60, summary, kind });
+          date = dateAddDays(date, 1);
+        }
+      }
+      continue;
+    }
     const startMs = Date.parse(event.start.dateTime);
     const endMs = Date.parse(event.end.dateTime);
     if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) continue;
@@ -146,10 +167,48 @@ export async function fetchWorkShifts(startDate: string, endDate: string): Promi
       // May exceed 1440 for a shift running past midnight — the
       // same convention as the demo rota in lib/availability.ts.
       endMinutes: start.minutes + durationMinutes,
-      summary: event.summary || "Work",
+      summary,
+      kind,
     });
   }
   return shifts;
+}
+
+/**
+ * Read Mark's rota from BOTH calendars for a date range
+ * (inclusive): Connecteam (GOOGLE_CALENDAR_ID — shifts) and,
+ * when STARLINE_CALENDAR_ID is set, the Starline calendar
+ * (all-day Rest Day / Holiday / Bank Holiday entries). Both
+ * calendars must be shared with the service account.
+ *
+ * Failure behaviour differs deliberately:
+ * - Connecteam unreadable: THROWS. Callers fail safe (no slots /
+ *   refuse booking) rather than guess.
+ * - Starline unreadable (e.g. not shared with the service
+ *   account yet): logged and ignored. That can only close rest
+ *   days, never open a day Mark has not offered — and Mark can
+ *   still open days by hand on his Schedule page.
+ */
+export async function fetchWorkShifts(startDate: string, endDate: string): Promise<WorkShift[]> {
+  const connecteamId = process.env.GOOGLE_CALENDAR_ID;
+  if (!connecteamId || !getCalendarClient()) {
+    throw new Error(
+      "Live calendar is not configured — set GOOGLE_CALENDAR_ID and GOOGLE_SERVICE_ACCOUNT_KEY (see README).",
+    );
+  }
+  const entries = await fetchCalendarEntries(connecteamId, startDate, endDate);
+  const starlineId = process.env.STARLINE_CALENDAR_ID;
+  if (starlineId && starlineId !== connecteamId) {
+    try {
+      entries.push(...(await fetchCalendarEntries(starlineId, startDate, endDate)));
+    } catch (err) {
+      console.warn(
+        "[google-calendar] Starline calendar read failed (rest days will stay closed until it is shared with the service account):",
+        err instanceof Error ? err.message : err,
+      );
+    }
+  }
+  return entries;
 }
 
 /** Add minutes to a wall-clock date+time (may roll past midnight). */

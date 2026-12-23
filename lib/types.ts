@@ -199,3 +199,17 @@ export interface BlockedTime {
   note?: string; // e.g. "Holiday", "Dentist" — instructor only, never shown to pupils
   createdAt: string;
 }
+
+/**
+ * A rest day Mark has explicitly opened for lessons on his
+ * Schedule page (Dec 2026). Since the Connecteam rule change, a
+ * day with no shift in Connecteam is blocked automatically;
+ * marking a day open here makes the full teaching day bookable
+ * (subject to lessons, blocked time and travel). Existing
+ * bookings are never affected by marking or unmarking.
+ */
+export interface OpenDay {
+  date: string; // YYYY-MM-DD
+  note?: string;
+  createdAt: string;
+}
