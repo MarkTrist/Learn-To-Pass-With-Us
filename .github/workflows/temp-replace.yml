@@ -1,0 +1,19 @@
+name: Temp replace
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  replace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Replace code from zip
+        run: |
+          mkdir -p /tmp/newcode
+          unzip -q learn-to-pass-with-us-code.zip -d /tmp/newcode
+          rsync -a --delete --exclude='.git' /tmp/newcode/ ./
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m 'Replace code from zip' || echo 'No changes'
+          git push
