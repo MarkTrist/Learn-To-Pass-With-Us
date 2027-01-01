@@ -622,6 +622,38 @@ export async function sendWelcomeMessage(pupil: { id: string; name: string }): P
   });
 }
 
+// --- Tuition car details (for temporary learner insurance) --------
+// Shown only to signed-in pupils/instructor via /api/car-details —
+// never through the public /api/settings. Stored as JSON in
+// site_settings so Mark can edit it in Settings without a deploy.
+export interface CarDetails {
+  makeModel: string; colour: string; year: string; transmission: string;
+  registration: string; modifications: string; supervisor: string;
+}
+export const DEFAULT_CAR_DETAILS: CarDetails = {
+  makeModel: "VW Golf GTI", colour: "Black", year: "2007",
+  transmission: "Manual", registration: "EN56WXA",
+  modifications: "Ramair induction kit; dual controls fitted. No other modifications.",
+  supervisor: "Mark Trist — full UK driving licence held for 3+ years, aged over 25.",
+};
+export async function getCarDetails(): Promise<CarDetails> {
+  await ensureSchema();
+  const { rows } = await sql`SELECT value FROM site_settings WHERE key = 'car_details'`;
+  if (!rows[0]) return { ...DEFAULT_CAR_DETAILS };
+  try {
+    const parsed = JSON.parse(String(rows[0].value)) as Partial<CarDetails>;
+    return { ...DEFAULT_CAR_DETAILS, ...parsed };
+  } catch { return { ...DEFAULT_CAR_DETAILS }; }
+}
+export async function setCarDetails(details: CarDetails): Promise<CarDetails> {
+  await ensureSchema();
+  await sql`
+    INSERT INTO site_settings (key, value, updated_at)
+    VALUES ('car_details', ${JSON.stringify(details)}, now())
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`;
+  return details;
+}
+
 // --- Pupil hours (blocks of lessons) ---------------------------------------
 // A pupil can buy a block of 10 lessons — 10 hours at 10% off the
 // hourly rate — without booking anything. The hours sit in this

@@ -46,6 +46,13 @@ export default function SettingsPage() {
   const [welcomeStatus, setWelcomeStatus] = useState("");
   const [savingWelcome, setSavingWelcome] = useState(false);
 
+  // Tuition car details (instructor) — shown to signed-in pupils
+  // for temporary learner insurance; never public.
+  const [car, setCar] = useState({ makeModel: "", colour: "", year: "", transmission: "", registration: "", modifications: "", supervisor: "" });
+  const [carLoaded, setCarLoaded] = useState(false);
+  const [carStatus, setCarStatus] = useState("");
+  const [savingCar, setSavingCar] = useState(false);
+
   // Pupil details (only loaded for pupils).
   const [pupilLoading, setPupilLoading] = useState(false);
   const [pupilName, setPupilName] = useState("");
@@ -89,6 +96,12 @@ export default function SettingsPage() {
       })
       .catch(() => setStatus("free"));
   }, []);
+
+  useEffect(() => {
+    if (session?.role !== "instructor" || !session?.id) return;
+    fetch(`/api/car-details?userId=${encodeURIComponent(session.id)}`)
+      .then((r) => r.json()).then((d) => { if (d.carDetails) { setCar(d.carDetails); setCarLoaded(true); } }).catch(() => {});
+  }, [session?.id, session?.role]);
 
   useEffect(() => {
     if (session?.role !== "pupil" || !session?.id) return;
@@ -194,6 +207,17 @@ export default function SettingsPage() {
     } finally {
       setSavingWelcome(false);
     }
+  }
+
+  async function saveCar(e: React.FormEvent) {
+    e.preventDefault(); setCarStatus(""); setSavingCar(true);
+    try {
+      const res = await fetch("/api/car-details", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ instructorId: session?.id, ...car }) });
+      const data = await res.json();
+      if (!res.ok) { setCarStatus(data.error || "Could not save car details."); return; }
+      if (data.carDetails) setCar(data.carDetails);
+      setCarStatus("Car details saved — signed-in pupils now see these for their temporary learner insurance.");
+    } catch { setCarStatus("Could not save car details — please try again."); } finally { setSavingCar(false); }
   }
 
   async function saveDetails(e: React.FormEvent) {
@@ -335,6 +359,27 @@ export default function SettingsPage() {
             />
             <button type="submit" disabled={savingWelcome || !welcomeLoaded}>Save welcome message</button>
             {welcomeStatus && <p>{welcomeStatus}</p>}
+          </form>
+
+          <h2>Tuition car details (for pupil insurance)</h2>
+          <form onSubmit={saveCar}>
+            <p className="muted">Shown only to signed-in pupils (Book page and Dashboard) so they can arrange temporary learner insurance — the registration is not on the public site. Keep modifications complete and honest: many temporary learner insurers exclude modified cars, and pupils are warned to check before buying.</p>
+            <label>Make and model</label>
+            <input value={car.makeModel} onChange={(e) => setCar({ ...car, makeModel: e.target.value })} disabled={!carLoaded} placeholder={carLoaded ? "e.g. VW Golf GTI" : "Loading…"} />
+            <label>Colour</label>
+            <input value={car.colour} onChange={(e) => setCar({ ...car, colour: e.target.value })} disabled={!carLoaded} />
+            <label>Year</label>
+            <input value={car.year} onChange={(e) => setCar({ ...car, year: e.target.value })} disabled={!carLoaded} inputMode="numeric" />
+            <label>Transmission</label>
+            <input value={car.transmission} onChange={(e) => setCar({ ...car, transmission: e.target.value })} disabled={!carLoaded} placeholder="Manual or Automatic" />
+            <label>Registration</label>
+            <input value={car.registration} onChange={(e) => setCar({ ...car, registration: e.target.value.toUpperCase() })} disabled={!carLoaded} />
+            <label>Modifications</label>
+            <textarea rows={3} value={car.modifications} onChange={(e) => setCar({ ...car, modifications: e.target.value })} disabled={!carLoaded} placeholder="List every modification, or say none" />
+            <label>Supervising driver</label>
+            <textarea rows={2} value={car.supervisor} onChange={(e) => setCar({ ...car, supervisor: e.target.value })} disabled={!carLoaded} />
+            <button type="submit" disabled={savingCar || !carLoaded}>Save car details</button>
+            {carStatus && <p>{carStatus}</p>}
           </form>
         </>
       )}

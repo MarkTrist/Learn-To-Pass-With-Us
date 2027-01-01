@@ -6,6 +6,7 @@ import type { Lesson } from "../../lib/types";
 import { formatDateShort } from "../../lib/calendar";
 import AddToCalendar from "../../components/AddToCalendar";
 import LessonActions from "../../components/LessonActions";
+import CarDetailsCard from "../../components/CarDetailsCard";
 import {
   readSession,
   SESSION_CHANGED_EVENT,
@@ -104,6 +105,7 @@ export default function DashboardPage() {
         <p><Link href="/book">Book a lesson</Link> · <Link href="/progress">My progress</Link> · <Link href="/hours">My hours</Link> · <Link href="/messages">Messages</Link> · <Link href="/licence">Licence</Link> · <Link href="/settings">Settings &amp; delete account</Link></p>
       )}
       {message && <p>{message}</p>}
+      {session?.id && <CarDetailsCard />}
       {lessons.length === 0 && <p className="card">No lessons yet — <Link href="/book">book your first lesson</Link>.</p>}
       {lessons.map((lesson) => (
         <div key={lesson.id} className="card">

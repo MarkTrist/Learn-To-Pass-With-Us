@@ -10,6 +10,7 @@ import {
   type ClientSession,
 } from "../../lib/client-session";
 import AddressInput from "../../components/AddressInput";
+import CarDetailsCard from "../../components/CarDetailsCard";
 
 /** Select value meaning "the pupil types an address instead". */
 const OTHER_ADDRESS = "__other__";
@@ -668,6 +669,7 @@ export default function BookPage() {
                 <span>I understand I must have temporary learner driver insurance covering me to drive the instructor&apos;s car for this lesson, and show proof of cover before it starts.</span>
               </label>
             )}
+            <CarDetailsCard />
           </div>
         )}
         <button type="submit" disabled={!ready || !time || (!isInstructor && (ownCar ? !ownCarAck : isFree && !insuranceAck))}>Book lesson</button>
