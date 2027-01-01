@@ -125,6 +125,8 @@ export interface Lesson {
   isTest?: boolean;
   /** When the day-before reminder email was sent, if it has been. */
   reminderSentAt?: string | null;
+  /** When Mark last tapped "I'm outside" for this lesson. */
+  outsideAlertSentAt?: string | null;
   notes?: string;
   /** Stripe Checkout session id, when the lesson was paid by card.
    * Used by the Stripe webhook to avoid creating the same lesson

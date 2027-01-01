@@ -76,6 +76,7 @@ function rowToLesson(r: Record<string, unknown>): Lesson {
     ownCar: Boolean(r.own_car),
     isTest: Boolean(r.is_test),
     reminderSentAt: toIso(r.reminder_sent_at),
+    outsideAlertSentAt: toIso(r.outside_alert_sent_at),
     notes: (r.notes as string) || undefined,
     stripeSessionId: (r.stripe_session_id as string) || undefined,
     googleEventId: (r.google_event_id as string) || undefined,
@@ -233,6 +234,19 @@ export async function getLessons(): Promise<Lesson[]> {
 export async function getLessonById(id: string): Promise<Lesson | undefined> {
   await ensureSchema();
   const { rows } = await sql`SELECT * FROM lessons WHERE id = ${id}`;
+  return rows[0] ? rowToLesson(rows[0]) : undefined;
+}
+
+/** Atomically claim an "I'm outside" alert: succeeds only for a
+ * booked lesson with no alert in the last 15 minutes, so double
+ * taps / two devices cannot spam the pupil. Returns updated lesson. */
+export async function claimOutsideAlert(id: string): Promise<Lesson | undefined> {
+  await ensureSchema();
+  const { rows } = await sql`
+    UPDATE lessons SET outside_alert_sent_at = now()
+    WHERE id = ${id} AND status = 'booked'
+      AND (outside_alert_sent_at IS NULL OR outside_alert_sent_at < now() - interval '15 minutes')
+    RETURNING *`;
   return rows[0] ? rowToLesson(rows[0]) : undefined;
 }
 

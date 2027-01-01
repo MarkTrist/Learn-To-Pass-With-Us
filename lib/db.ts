@@ -361,6 +361,7 @@ async function initSchema(): Promise<void> {
   // Columns added for test bookings and reminder emails (Dec 2026).
   await sql`ALTER TABLE lessons ADD COLUMN IF NOT EXISTS is_test BOOLEAN NOT NULL DEFAULT FALSE`;
   await sql`ALTER TABLE lessons ADD COLUMN IF NOT EXISTS reminder_sent_at TIMESTAMPTZ`;
+  await sql`ALTER TABLE lessons ADD COLUMN IF NOT EXISTS outside_alert_sent_at TIMESTAMPTZ`;
   // One-time backfill for read/unread markers (Dec 2026): every
   // message that existed before read_at was added counts as read
   // (read_at = when it was sent), so nobody's Messages badge

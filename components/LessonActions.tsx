@@ -34,6 +34,8 @@ export default function LessonActions({
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  const [confirmingOutside, setConfirmingOutside] = useState(false);
+  const [outsideSentAt, setOutsideSentAt] = useState<string | null>(lesson.outsideAlertSentAt || null);
 
   async function patch(body: Record<string, unknown>, done: string, fail: string): Promise<boolean> {
     setBusy(true);
@@ -78,6 +80,42 @@ export default function LessonActions({
     if (ok) setAmending(false);
   }
 
+  const todayLondon = new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" });
+  const isToday = lesson.date === todayLondon && lesson.status === "booked";
+  const outsideSentTime = outsideSentAt
+    ? new Date(outsideSentAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" })
+    : null;
+  const outsideCooldown = outsideSentAt
+    ? Date.now() - new Date(outsideSentAt).getTime() < 15 * 60 * 1000
+    : false;
+
+  async function sendOutside() {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/lessons/outside", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lessonId: lesson.id, instructorId: session?.id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setOutsideSentAt(data.lesson?.outsideAlertSentAt || new Date().toISOString());
+        setConfirmingOutside(false);
+        onMessage(
+          data.push?.sent > 0
+            ? `Outside alert sent to ${lesson.pupilName} (push + site message).`
+            : `Outside alert saved as a site message for ${lesson.pupilName} — no push device reached, so they may not see it until they open the site.`,
+        );
+      } else {
+        if (data.lesson?.outsideAlertSentAt) setOutsideSentAt(data.lesson.outsideAlertSentAt);
+        setConfirmingOutside(false);
+        onMessage(data.error || "Could not send the outside alert.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (amending) {
     return (
       <div style={{ marginTop: 12 }}>
@@ -104,6 +142,29 @@ export default function LessonActions({
 
   return (
     <>
+      {isToday && outsideSentTime && (
+        <p className="muted">
+          {session?.role === "instructor"
+            ? `Outside alert sent at ${outsideSentTime}.`
+            : `🚗 Mark sent an "I'm outside" alert at ${outsideSentTime} — he's at your pickup point.`}
+        </p>
+      )}
+      {isToday && session?.role === "instructor" && (
+        <p style={{ marginTop: 12 }}>
+          <button
+            type="button"
+            disabled={busy || outsideCooldown}
+            onClick={() => setConfirmingOutside(true)}
+            style={{ fontSize: "1.05em", padding: "10px 18px" }}
+          >
+            {outsideCooldown
+              ? `Outside alert sent ${outsideSentTime}`
+              : outsideSentAt
+                ? "Send again — I'm outside"
+                : "I'm outside"}
+          </button>
+        </p>
+      )}
       <p style={{ marginTop: 12 }}>
         <button type="button" className="secondary" onClick={() => { setDate(lesson.date); setTime(lesson.startTime); setPickup(lesson.pickup); setDropoff(lesson.dropoff || lesson.pickup); setAmending(true); }}>Amend</button>{" "}
         <button type="button" className="danger" onClick={() => { setReason(""); setCancelling(true); }}>Cancel lesson</button>
@@ -116,6 +177,22 @@ export default function LessonActions({
           </>
         )}
       </p>
+      {confirmingOutside && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Send outside alert">
+          <div className="modal">
+            <h2>Tell {lesson.pupilName} you're outside?</h2>
+            <p>
+              This sends {lesson.pupilName} a push notification and a site message now:
+              "I'm outside your pickup point ({lesson.pickup}) for your {lesson.startTime} lesson."
+              No email is sent. You can send it again after 15 minutes if needed.
+            </p>
+            <p>
+              <button type="button" disabled={busy} onClick={sendOutside}>Yes — I'm outside, send it</button>{" "}
+              <button type="button" className="secondary" disabled={busy} onClick={() => setConfirmingOutside(false)}>Not yet</button>
+            </p>
+          </div>
+        </div>
+      )}
       {cancelling && (
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Cancel lesson">
           <div className="modal">
