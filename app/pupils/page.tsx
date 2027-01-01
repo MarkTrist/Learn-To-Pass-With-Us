@@ -8,12 +8,14 @@ import {
   type ClientSession,
 } from "../../lib/client-session";
 import type { PupilStats } from "../../lib/pupil-stats";
+import AddressInput from "../../components/AddressInput";
 
 interface PupilRow {
   id: string;
   name: string;
   email: string;
   homeAddress: string | null;
+  invitePending?: boolean;
   createdAt: string;
   archivedAt: string | null;
   stats: PupilStats;
@@ -47,6 +49,16 @@ export default function PupilsPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [message, setMessage] = useState("");
+  // Add-a-pupil-by-hand form + the invite it produces.
+  const [newName, setNewName] = useState("");
+  const [newEmail, setNewEmail] = useState("");
+  const [newMobile, setNewMobile] = useState("");
+  const [newAddress, setNewAddress] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [invite, setInvite] = useState<{
+    pupilName: string; emailSent: boolean; copyText: string;
+  } | null>(null);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     setSession(readSession());
@@ -74,6 +86,81 @@ export default function PupilsPage() {
     if (session?.role === "instructor") load();
     else setLoading(false);
   }, [session?.role, load]);
+
+  async function addPupil(e: React.FormEvent) {
+    e.preventDefault();
+    setMessage("");
+    setInvite(null);
+    setCopied(false);
+    setAdding(true);
+    try {
+      const res = await fetch("/api/pupils", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          instructorId: session?.id,
+          name: newName.trim(),
+          email: newEmail.trim(),
+          homeAddress: newAddress.trim(),
+          mobile: newMobile.trim() || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setMessage(data.error || "Could not add that pupil.");
+        return;
+      }
+      setInvite({ pupilName: data.pupil.name, emailSent: Boolean(data.emailSent), copyText: data.copyText });
+      setMessage(
+        data.emailSent
+          ? `${data.pupil.name} added — invite email sent. You can book lessons for them straight away.`
+          : data.emailSkipped
+            ? `${data.pupil.name} added. No email given, so send them the text below yourself. You can book lessons for them straight away.`
+            : `${data.pupil.name} added, but the invite email could not be sent — send them the text below yourself. You can book lessons for them straight away.`,
+      );
+      setNewName(""); setNewEmail(""); setNewMobile(""); setNewAddress("");
+      load();
+    } catch {
+      setMessage("Could not add that pupil — please try again.");
+    } finally {
+      setAdding(false);
+    }
+  }
+
+  async function resendInvite(pupil: PupilRow) {
+    setMessage("");
+    setInvite(null);
+    setCopied(false);
+    const res = await fetch("/api/pupils/invite", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ instructorId: session?.id, pupilId: pupil.id }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setMessage(data.error || "Could not resend the invite.");
+      load();
+      return;
+    }
+    setInvite({ pupilName: pupil.name, emailSent: Boolean(data.emailSent), copyText: data.copyText });
+    setMessage(
+      data.emailSent
+        ? `New invite sent to ${pupil.name} — the old link no longer works.`
+        : data.emailSkipped
+          ? `New invite link made for ${pupil.name} — no email on record, so send them the text below yourself. The old link no longer works.`
+          : `New invite link made for ${pupil.name}, but the email could not be sent — send them the text below yourself. The old link no longer works.`,
+    );
+  }
+
+  async function copyInviteText() {
+    if (!invite) return;
+    try {
+      await navigator.clipboard.writeText(invite.copyText);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
 
   async function setArchived(pupil: PupilRow, archived: boolean) {
     setMessage("");
@@ -132,6 +219,57 @@ export default function PupilsPage() {
         from pricing — unarchive to bring them back. Deleting removes their profile and lessons
         and cannot be undone.
       </p>
+      <div className="card">
+        <h2>Add a pupil</h2>
+        <p className="muted">
+          Add someone yourself instead of getting them to sign up. Everything is optional —
+          a first name on its own is fine, and the rest can be filled in later. With an email
+          they get a one-time link to set their own password (valid 7 days); without one, you
+          get the same link as a text to WhatsApp or text them. You can book lessons for them
+          straight away.
+        </p>
+        <form onSubmit={addPupil}>
+          <p>
+            <label>
+              Name (first name is fine){" "}
+              <input type="text" value={newName} onChange={(e) => setNewName(e.target.value)} autoComplete="off" />
+            </label>{" "}
+            <label>
+              Email (optional){" "}
+              <input type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} autoComplete="off" />
+            </label>{" "}
+            <label>
+              Mobile (optional){" "}
+              <input type="tel" value={newMobile} onChange={(e) => setNewMobile(e.target.value)} autoComplete="off" placeholder="07…" />
+            </label>
+          </p>
+          <p>
+            <label>
+              Home address (optional — can add later){" "}
+              <AddressInput value={newAddress} onChange={setNewAddress} placeholder="Full home address" />
+            </label>
+          </p>
+          <p>
+            <button type="submit" disabled={adding}>
+              {adding ? "Adding…" : "Add pupil and send invite"}
+            </button>
+          </p>
+        </form>
+        {invite && (
+          <div>
+            <p>
+              <strong>Text to send {invite.pupilName}</strong> (WhatsApp/text — the link works
+              once and expires in 7 days):
+            </p>
+            <textarea readOnly rows={4} style={{ width: "100%" }} value={invite.copyText} onFocus={(e) => e.target.select()} />
+            <p>
+              <button type="button" className="secondary" onClick={copyInviteText}>
+                {copied ? "Copied ✓" : "Copy text"}
+              </button>
+            </p>
+          </div>
+        )}
+      </div>
       <p>
         <label>
           <input
@@ -165,7 +303,8 @@ export default function PupilsPage() {
               {pupil.homeAddress ? ` · ${pupil.homeAddress}` : ""}
             </p>
             <p className="muted">
-              Signed up {formatDate(pupil.createdAt)} · {pupil.lessonCount}{" "}
+              Signed up {formatDate(pupil.createdAt)}
+              {pupil.invitePending ? " · Invite sent — password not set yet" : ""} · {pupil.lessonCount}{" "}
               {pupil.lessonCount === 1 ? "lesson" : "lessons"}
               {pupil.archivedAt ? ` · Archived ${formatDate(pupil.archivedAt)}` : ""}
             </p>
@@ -193,6 +332,14 @@ export default function PupilsPage() {
               <button type="button" className="danger" onClick={() => deletePupil(pupil)}>
                 Delete
               </button>
+              {pupil.invitePending && (
+                <>
+                  {" "}
+                  <button type="button" className="secondary" onClick={() => resendInvite(pupil)}>
+                    Resend invite
+                  </button>
+                </>
+              )}
             </p>
           </div>
         ))}

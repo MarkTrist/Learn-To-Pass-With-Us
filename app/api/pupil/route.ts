@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { addHourCredit, getHoursBalanceMinutes, getLessons, getOpenDays, getBlockedTimes, getUsers, updateLesson, updateUser } from "../../../lib/data";
+import { addHourCredit, findUserByEmail, getHoursBalanceMinutes, getLessons, getOpenDays, getBlockedTimes, getUsers, updateLesson, updateUser } from "../../../lib/data";
 import { blocksForDate, checkSlot, dayInfoForDate, getWorkShifts, prepareTravelMinutes, shiftsForDate, toMinutes } from "../../../lib/availability";
 import { deleteBookedLessonEvent, isBookedLessonsConfigured, updateBookedLessonEvent } from "../../../lib/google-calendar";
 import { createBookedLesson, syncLessonToCalendar } from "../../../lib/bookings";
@@ -47,8 +47,9 @@ function testWindow(drivingTestDateTime: string) {
 }
 
 function withTheory(pupil: User) {
+  const { passwordHash: _passwordHash, ...safe } = pupil;
   return {
-    ...pupil,
+    ...safe,
     theoryExpiryDate: theoryExpiryDate(pupil.theoryPassDate),
     theoryExpired: theoryExpired(pupil.theoryPassDate),
     daysUntilTheoryExpiry: daysUntilTheoryExpiry(pupil.theoryPassDate),
@@ -66,10 +67,12 @@ export async function GET(req: Request) {
 
 export async function PATCH(req: Request) {
   const body = await req.json().catch(() => ({}));
-  const { pupilId, name, homeAddress, savedAddresses, theoryPassDate, drivingTestDateTime, licenceChecked, visionChecked, checkedBy, ownCarTest } = body as {
+  const { pupilId, name, email, mobile, homeAddress, savedAddresses, theoryPassDate, drivingTestDateTime, licenceChecked, visionChecked, checkedBy, ownCarTest } = body as {
     ownCarTest?: boolean;
     pupilId?: string;
     name?: string;
+    email?: string;
+    mobile?: string;
     homeAddress?: string;
     savedAddresses?: { label?: string; address?: string }[];
     theoryPassDate?: string | null;
@@ -91,11 +94,32 @@ export async function PATCH(req: Request) {
     }
     patch.name = name.trim();
   }
-  if (homeAddress !== undefined) {
-    if (!homeAddress || !homeAddress.trim()) {
-      return NextResponse.json({ error: "Home address cannot be blank." }, { status: 400 });
+  if (email !== undefined) {
+    const cleanEmail = (email || "").trim().toLowerCase();
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return NextResponse.json({ error: "That email address does not look right — check it or leave it blank." }, { status: 400 });
     }
-    patch.homeAddress = homeAddress.trim();
+    if (cleanEmail && cleanEmail !== (pupil.email || "").toLowerCase()) {
+      const other = await findUserByEmail(cleanEmail);
+      if (other && other.id !== pupil.id) {
+        return NextResponse.json({ error: "Another account already uses that email address." }, { status: 409 });
+      }
+    }
+    // Empty string clears to NULL (no email on record yet).
+    patch.email = cleanEmail as User["email"];
+  }
+  if (mobile !== undefined) {
+    const cleanMobile = (mobile || "").trim();
+    if (cleanMobile && !/^[+0-9][0-9\s()-]{6,19}$/.test(cleanMobile)) {
+      return NextResponse.json({ error: "That mobile number does not look right — check it or leave it blank." }, { status: 400 });
+    }
+    patch.mobile = cleanMobile || undefined;
+    if (!cleanMobile) patch.mobile = null as unknown as string;
+  }
+  if (homeAddress !== undefined) {
+    // Optional since manual add (Jan 2027) — blank clears it;
+    // booking still needs pickup/drop-off entered at booking.
+    patch.homeAddress = (homeAddress || "").trim() || (null as unknown as string);
   }
   if (savedAddresses !== undefined) {
     if (!Array.isArray(savedAddresses)) {

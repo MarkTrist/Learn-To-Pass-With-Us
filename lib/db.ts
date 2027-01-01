@@ -222,6 +222,16 @@ CREATE INDEX IF NOT EXISTS passkeys_user_idx ON passkeys (user_id);
 -- Slot alerts (Dec 2026): pupil opt-in + a log enforcing
 -- max 3 alerts/pupil/day and never the same slot twice.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS slot_alerts BOOLEAN NOT NULL DEFAULT FALSE;
+-- Manual pupil add (Jan 2027): optional mobile + invite-pending
+-- flag for pupils Mark adds by hand who have not yet set a
+-- password via their one-time invite link. Additive only.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS mobile TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS invite_pending BOOLEAN NOT NULL DEFAULT FALSE;
+-- Manual add with no email yet (Jan 2027): Mark may not know a
+-- pupil's email/surname/address when he adds them. Email becomes
+-- nullable (Postgres UNIQUE still allows many NULLs); the invite
+-- link is copy-paste only until an email is added.
+ALTER TABLE users ALTER COLUMN email DROP NOT NULL;
 CREATE TABLE IF NOT EXISTS slot_alert_log (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

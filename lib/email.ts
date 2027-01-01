@@ -179,3 +179,29 @@ export async function sendNewPupilEmail(pupil: {
     extra: `See your pupils at ${SITE_URL}/pupils`,
   }).catch(() => false);
 }
+
+/** Invite email for a pupil Mark added by hand (Jan 2027). Reuses
+ * the lesson template's variables; the one-time set-password link
+ * (7-day expiry, single use — password_resets) is in `extra`.
+ * Returns whether EmailJS accepted it, so the instructor UI can
+ * say plainly if the email did not go and offer the copy-paste
+ * text instead. */
+export async function sendPupilInviteEmail(
+  pupil: { name: string; email: string },
+  inviteLink: string,
+): Promise<boolean> {
+  const templateId = process.env.EMAILJS_TEMPLATE_LESSON;
+  if (!templateId) return false;
+  const firstName = (pupil.name || "").trim().split(/\s+/)[0] || "there";
+  return sendEmailJs(templateId, {
+    email: pupil.email,
+    to_name: pupil.name,
+    subject: "Your Learn To Pass With Us account — set your password",
+    intro: `Hi ${firstName}, Mark has set up your Learn To Pass With Us account for you.`,
+    lesson_date: "Set your password to get started",
+    lesson_time: "This link works once and expires in 7 days",
+    pickup_location: SITE_URL,
+    lesson_focus: "Your pupil account is ready",
+    extra: `Set your password here: ${inviteLink} — then log in at ${SITE_URL}/pupil/login with this email address (${pupil.email}) and the password you choose. You can see your lessons, book new ones and message Mark there. If the link has expired, ask Mark to send a new one.`,
+  });
+}

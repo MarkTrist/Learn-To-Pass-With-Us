@@ -46,6 +46,12 @@ export interface User {
   visionCheckedBy?: string;
   /** Pupils must give their full home address at sign-up. */
   homeAddress?: string;
+  /** Optional mobile number (manually added pupils). */
+  mobile?: string;
+  /** True when Mark added this pupil by hand and they have not
+   * yet set a password via the invite link. Cleared when they
+   * set a password or sign in with Google. */
+  invitePending?: boolean;
   /** When the instructor archived this pupil (ISO timestamp), or
    * null when they are active. Archived pupils are hidden from the
    * pupil list, pricing and other instructor views by default. */

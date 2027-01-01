@@ -42,7 +42,11 @@ export async function POST(req: Request) {
   if (loginOnly) {
     if (!existing) return NextResponse.json({ error: "No account with that email. Please sign up." }, { status: 404 });
     if (!existing.passwordHash) {
-      return NextResponse.json({ error: "This account was created with Google — please sign in with Google." }, { status: 403 });
+      return NextResponse.json({
+        error: existing.invitePending
+          ? "Your account was set up by your instructor — please use the set-password link in your invite email first (ask Mark to resend it if it has expired)."
+          : "This account was created with Google — please sign in with Google.",
+      }, { status: 403 });
     }
     if (!password || !(await verifyPassword(password, existing.passwordHash))) {
       return NextResponse.json({ error: "Incorrect password." }, { status: 403 });
@@ -69,7 +73,11 @@ export async function POST(req: Request) {
   // "signing up" again with the same email.
   if (existing) {
     if (!existing.passwordHash) {
-      return NextResponse.json({ error: "An account with this email already exists — it was created with Google, so please sign in with Google." }, { status: 409 });
+      return NextResponse.json({
+        error: existing.invitePending
+          ? "Your account was already set up by your instructor — please use the set-password link in your invite email, then log in."
+          : "An account with this email already exists — it was created with Google, so please sign in with Google.",
+      }, { status: 409 });
     }
     if (!(await verifyPassword(password, existing.passwordHash))) {
       return NextResponse.json({ error: "An account with this email already exists. Please log in with your password." }, { status: 409 });

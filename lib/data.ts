@@ -37,7 +37,7 @@ function rowToUser(r: Record<string, unknown>): User {
   return {
     id: String(r.id),
     name: String(r.name),
-    email: String(r.email),
+    email: (r.email as string) || "",
     passwordHash: (r.password_hash as string | null) ?? null,
     role: r.role as User["role"],
     termsAcceptedAt: toIso(r.terms_accepted_at),
@@ -48,6 +48,8 @@ function rowToUser(r: Record<string, unknown>): User {
     visionCheckedAt: toIso(r.vision_checked_at),
     visionCheckedBy: (r.vision_checked_by as string) || undefined,
     homeAddress: (r.home_address as string) || undefined,
+    mobile: (r.mobile as string) || undefined,
+    invitePending: Boolean(r.invite_pending),
     archivedAt: toIso(r.archived_at),
     slotAlerts: Boolean(r.slot_alerts),
     savedAddresses: (r.saved_addresses as User["savedAddresses"]) ?? [],
@@ -145,14 +147,14 @@ export async function findUserByEmail(email: string): Promise<User | undefined> 
 export async function addUser(user: User): Promise<User> {
   await ensureSchema();
   const { rows } = await sql`
-    INSERT INTO users (id, name, email, password_hash, role, terms_accepted_at, theory_pass_date, driving_test_datetime, licence_checked_at, licence_checked_by, vision_checked_at, vision_checked_by, home_address, saved_addresses, created_at)
+    INSERT INTO users (id, name, email, password_hash, role, terms_accepted_at, theory_pass_date, driving_test_datetime, licence_checked_at, licence_checked_by, vision_checked_at, vision_checked_by, home_address, mobile, invite_pending, saved_addresses, created_at)
     VALUES (
-      ${user.id}, ${user.name}, ${user.email}, ${user.passwordHash ?? null}, ${user.role},
+      ${user.id}, ${user.name}, ${user.email || null}, ${user.passwordHash ?? null}, ${user.role},
       ${user.termsAcceptedAt ?? null},
       ${user.theoryPassDate ?? null}, ${user.drivingTestDateTime ?? null},
       ${user.licenceCheckedAt ?? null}, ${user.licenceCheckedBy ?? null},
       ${user.visionCheckedAt ?? null}, ${user.visionCheckedBy ?? null},
-      ${user.homeAddress ?? null}, ${JSON.stringify(user.savedAddresses ?? [])}::jsonb,
+      ${user.homeAddress ?? null}, ${user.mobile ?? null}, ${Boolean(user.invitePending)}, ${JSON.stringify(user.savedAddresses ?? [])}::jsonb,
       ${user.createdAt}
     )
     ON CONFLICT (email) DO NOTHING
@@ -179,6 +181,8 @@ const USER_COLUMNS: Record<string, string> = {
   visionCheckedAt: "vision_checked_at",
   visionCheckedBy: "vision_checked_by",
   homeAddress: "home_address",
+  mobile: "mobile",
+  invitePending: "invite_pending",
   archivedAt: "archived_at",
   slotAlerts: "slot_alerts",
   savedAddresses: "saved_addresses",
@@ -194,7 +198,7 @@ export async function updateUser(id: string, patch: Partial<User>): Promise<User
     if (value === undefined) continue;
     const column = USER_COLUMNS[key];
     if (!column) continue;
-    values.push(key === "savedAddresses" ? JSON.stringify(value) : value);
+    values.push(key === "savedAddresses" ? JSON.stringify(value) : key === "email" && value === "" ? null : value);
     sets.push(`${column} = $${values.length}${key === "savedAddresses" ? "::jsonb" : ""}`);
   }
   if (sets.length === 0) return getUserById(id) ?? null;

@@ -8,6 +8,7 @@ import {
   SESSION_CHANGED_EVENT,
   type ClientSession,
 } from "../../../lib/client-session";
+import AddressInput from "../../../components/AddressInput";
 import ProgressClient, {
   type ProgressSectionView,
 } from "../../../components/ProgressClient";
@@ -18,6 +19,8 @@ interface PupilRecord {
   name: string;
   email: string;
   homeAddress?: string | null;
+  mobile?: string | null;
+  invitePending?: boolean;
   theoryPassDate?: string;
   theoryExpiryDate?: string | null;
   theoryExpired?: boolean;
@@ -126,6 +129,14 @@ export default function PupilProfilePage() {
   const [addNote, setAddNote] = useState("");
   const [addingHours, setAddingHours] = useState(false);
   const [checkMessage, setCheckMessage] = useState("");
+  const [inviteMessage, setInviteMessage] = useState("");
+  const [inviteCopyText, setInviteCopyText] = useState("");
+  const [inviteCopied, setInviteCopied] = useState(false);
+  const [editName, setEditName] = useState("");
+  const [editEmail, setEditEmail] = useState("");
+  const [editMobile, setEditMobile] = useState("");
+  const [editAddress, setEditAddress] = useState("");
+  const [detailsMessage, setDetailsMessage] = useState("");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
 
@@ -172,6 +183,10 @@ export default function PupilProfilePage() {
         const data = await pupilRes.value.json().catch(() => ({}));
         if (data.pupil) {
           setPupil(data.pupil);
+          setEditName(data.pupil.name || "");
+          setEditEmail(data.pupil.email || "");
+          setEditMobile(data.pupil.mobile || "");
+          setEditAddress(data.pupil.homeAddress || "");
           pupilLoaded = true;
         }
       }
@@ -213,6 +228,48 @@ export default function PupilProfilePage() {
       cancelled = true;
     };
   }, [session?.role, id, loadHours]);
+
+  async function saveDetails(e: React.FormEvent) {
+    e.preventDefault();
+    setDetailsMessage("");
+    const res = await fetch("/api/pupil", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        pupilId: id, name: editName.trim() || "New pupil",
+        email: editEmail.trim(), mobile: editMobile.trim(),
+        homeAddress: editAddress.trim(),
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { setDetailsMessage(data.error || "Could not save those details."); return; }
+    if (data.pupil) setPupil(data.pupil);
+    setDetailsMessage("Details saved.");
+  }
+
+  async function resendInvite() {
+    setInviteMessage("");
+    setInviteCopyText("");
+    setInviteCopied(false);
+    const res = await fetch("/api/pupils/invite", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ instructorId: session?.id, pupilId: id }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setInviteMessage(data.error || "Could not resend the invite.");
+      return;
+    }
+    setInviteCopyText(data.copyText || "");
+    setInviteMessage(
+      data.emailSent
+        ? "New invite email sent — the old link no longer works."
+        : data.emailSkipped
+          ? "New invite link made — no email on record, so send the text below yourself. The old link no longer works."
+          : "New invite link made, but the email could not be sent — send the text below yourself. The old link no longer works.",
+    );
+  }
 
   async function saveCheck(field: "licenceChecked" | "visionChecked", checked: boolean) {
     setCheckMessage("");
@@ -334,8 +391,39 @@ export default function PupilProfilePage() {
         <h1>{pupil.name}</h1>
         <p>
           {pupil.email}
+          {pupil.mobile ? ` · ${pupil.mobile}` : ""}
           {pupil.homeAddress ? ` · ${pupil.homeAddress}` : ""}
         </p>
+        {pupil.invitePending && (
+          <div>
+            <p className="muted">
+              You added {pupil.name} by hand and they have not set a password yet. You can
+              still book lessons for them. If their invite link has expired, send a fresh one:
+            </p>
+            <p>
+              <button type="button" className="secondary" onClick={resendInvite}>
+                Resend invite
+              </button>
+            </p>
+            {inviteMessage && <p>{inviteMessage}</p>}
+            {inviteCopyText && (
+              <div>
+                <textarea readOnly rows={4} style={{ width: "100%" }} value={inviteCopyText} onFocus={(e) => e.target.select()} />
+                <p>
+                  <button
+                    type="button" className="secondary"
+                    onClick={async () => {
+                      try { await navigator.clipboard.writeText(inviteCopyText); setInviteCopied(true); }
+                      catch { setInviteCopied(false); }
+                    }}
+                  >
+                    {inviteCopied ? "Copied ✓" : "Copy text"}
+                  </button>
+                </p>
+              </div>
+            )}
+          </div>
+        )}
         <p className="muted">
           Signed up {formatDate(pupil.createdAt)}
           {pupil.archivedAt ? ` · Archived ${formatDate(pupil.archivedAt)}` : ""}
@@ -351,6 +439,23 @@ export default function PupilProfilePage() {
         <p>
           <Link href="/pupils">← All pupils</Link> · <Link href="/messages">Messages</Link>
         </p>
+      </div>
+
+      <div className="card">
+        <h2>Details</h2>
+        <p className="muted">Fill in anything you did not know when you added them — surname, email, mobile, home address. All optional.</p>
+        <form onSubmit={saveDetails}>
+          <p>
+            <label>Name <input type="text" value={editName} onChange={(e) => setEditName(e.target.value)} autoComplete="off" /></label>{" "}
+            <label>Email <input type="email" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} autoComplete="off" /></label>{" "}
+            <label>Mobile <input type="tel" value={editMobile} onChange={(e) => setEditMobile(e.target.value)} autoComplete="off" /></label>
+          </p>
+          <p>
+            <label>Home address <AddressInput value={editAddress} onChange={setEditAddress} placeholder="Full home address" /></label>
+          </p>
+          <p><button type="submit">Save details</button></p>
+          {detailsMessage && <p>{detailsMessage}</p>}
+        </form>
       </div>
 
       <ProgressClient

@@ -22,7 +22,7 @@ export async function POST(req: Request) {
   if (!email) return ok;
   try {
     const user = await findUserByEmail(email);
-    if (user?.passwordHash) {
+    if (user && (user.passwordHash || user.invitePending)) {
       const token = randomBytes(32).toString("hex");
       const tokenHash = createHash("sha256").update(token).digest("hex");
       await ensureSchema();

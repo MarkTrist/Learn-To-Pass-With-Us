@@ -1,6 +1,6 @@
 import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
-import { addUser, findUserByEmail, sendWelcomeMessage } from "./data";
+import { addUser, findUserByEmail, sendWelcomeMessage, updateUser } from "./data";
 import type { Role } from "./types";
 import { sendNewPupilEmail } from "./email";
 import { sendNewPupilPush } from "./push";
@@ -92,6 +92,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     async signIn({ user }) {
       if (!user.email) return;
       const existing = await findUserByEmail(user.email);
+      if (existing?.invitePending) {
+        // Pupil Mark added by hand signed in with Google instead
+        // of the invite link — the invite is no longer pending.
+        await updateUser(existing.id, { invitePending: false }).catch(() => undefined);
+      }
       if (!existing) {
         // New Google user — a pupil by default (see header comment).
         const newPupil = {
